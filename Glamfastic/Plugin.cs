@@ -43,7 +43,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         get
         {
-            var dir = Path.Combine(PluginInterface.GetPluginConfigDirectory(), "Fotos");
+            var dir = Path.Combine(PluginInterface.GetPluginConfigDirectory(), "Photos");
             Directory.CreateDirectory(dir);
             return dir;
         }
@@ -65,12 +65,12 @@ public sealed class Plugin : IDalamudPlugin
 
         var help = new CommandInfo(OnCommand)
         {
-            HelpMessage = "Öffnet Glamfastic. Mit Namen dahinter wird das Outfit direkt angewendet, z. B. /glamfastic Sommerkleid",
+            HelpMessage = "Opens Glamfastic. Add an outfit name to apply it right away, e.g. /glamfastic Summer Dress",
         };
         CommandManager.AddHandler(Command, help);
-        CommandManager.AddHandler(ShortCommand, new CommandInfo(OnCommand) { HelpMessage = "Kurzform von /glamfastic" });
+        CommandManager.AddHandler(ShortCommand, new CommandInfo(OnCommand) { HelpMessage = "Short for /glamfastic" });
 
-        // Das Fenster soll auch in GPose nutzbar bleiben.
+        // Keep the window usable in GPose.
         PluginInterface.UiBuilder.DisableGposeUiHide = true;
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
@@ -110,7 +110,7 @@ public sealed class Plugin : IDalamudPlugin
                   ?? Config.Outfits.FirstOrDefault(o => o.Name.Contains(args, StringComparison.OrdinalIgnoreCase));
         if (outfit == null)
         {
-            ChatGui.PrintError($"[Glamfastic] Kein Outfit mit dem Namen \"{args}\" gefunden.");
+            ChatGui.PrintError($"[Glamfastic] No outfit called \"{args}\" found.");
             return;
         }
 

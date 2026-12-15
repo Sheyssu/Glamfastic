@@ -3,7 +3,7 @@
     <Version>1.0.0.0</Version>
     <Authors>Sheyssu</Authors>
     <Company>Sheyssu</Company>
-    <Description>Outfits mit Penumbra-Collection, Glamourer-Design und Vorschaubild.</Description>
+    <Description>Outfits with a Penumbra collection, a Glamourer design and a preview picture.</Description>
     <PackageProjectUrl>https://github.com/Sheyssu/Glamfastic</PackageProjectUrl>
     <IsPackable>false</IsPackable>
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>

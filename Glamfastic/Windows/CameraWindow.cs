@@ -6,13 +6,13 @@ using Glamfastic.Camera;
 
 namespace Glamfastic.Windows;
 
-/// <summary>Kleines Steuerfenster für die Kamera plus Rahmen-Overlay über dem Spielbild.</summary>
+/// <summary>Small control window for the camera plus the frame overlay on top of the game.</summary>
 public sealed class CameraWindow : Window
 {
     private readonly Plugin plugin;
 
     public CameraWindow(Plugin plugin)
-        : base("Glamfastic Kamera###GlamfasticCamera", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize)
+        : base("Glamfastic Camera###GlamfasticCamera", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize)
     {
         this.plugin = plugin;
         RespectCloseHotkey = false;
@@ -37,18 +37,18 @@ public sealed class CameraWindow : Window
 
         DrawOverlay(viewport.Pos, viewport.Size);
 
-        ImGui.TextUnformatted($"Foto für: {camera.Target?.Name ?? "-"}");
+        ImGui.TextUnformatted($"Photo for: {camera.Target?.Name ?? "-"}");
         ImGui.Separator();
 
         if (camera.State == CameraService.CameraState.Framing)
         {
-            ImGui.TextWrapped("Richte die Kamera mit der Maus so aus, dass dein Charakter im Rahmen ist.");
-            ImGui.TextWrapped("Tipp: In GPose kannst du die Kamera freier bewegen.");
+            ImGui.TextWrapped("Move the camera with your mouse until your character is inside the frame.");
+            ImGui.TextWrapped("Tip: GPose lets you move the camera more freely.");
             ImGui.Spacing();
 
             var format = (int)cfg.PhotoFormat;
             ImGui.SetNextItemWidth(200);
-            if (ImGui.Combo("Format", ref format, "Hochformat (3:4)\0Quadrat (1:1)\0Querformat (16:9)\0Ganzer Bildschirm\0"))
+            if (ImGui.Combo("Format", ref format, "Portrait (3:4)\0Square (1:1)\0Landscape (16:9)\0Full screen\0"))
             {
                 cfg.PhotoFormat = (PhotoFormat)format;
                 cfg.Save();
@@ -58,7 +58,7 @@ public sealed class CameraWindow : Window
             {
                 var sizePercent = cfg.PhotoFrameSize * 100f;
                 ImGui.SetNextItemWidth(200);
-                if (ImGui.SliderFloat("Rahmengröße", ref sizePercent, 20f, 100f, "%.0f %%"))
+                if (ImGui.SliderFloat("Frame size", ref sizePercent, 20f, 100f, "%.0f %%"))
                     cfg.PhotoFrameSize = sizePercent / 100f;
                 if (ImGui.IsItemDeactivatedAfterEdit())
                     cfg.Save();
@@ -66,34 +66,34 @@ public sealed class CameraWindow : Window
 
             var countdown = cfg.PhotoCountdownSeconds;
             ImGui.SetNextItemWidth(200);
-            if (ImGui.SliderInt("Countdown (Sek.)", ref countdown, 0, 10))
+            if (ImGui.SliderInt("Countdown (sec)", ref countdown, 0, 10))
                 cfg.PhotoCountdownSeconds = countdown;
             if (ImGui.IsItemDeactivatedAfterEdit())
                 cfg.Save();
 
             var hideUi = cfg.HideGameUiForPhoto;
-            if (ImGui.Checkbox("Spiel-UI beim Auslösen ausblenden", ref hideUi))
+            if (ImGui.Checkbox("Hide game UI for the photo", ref hideUi))
             {
                 cfg.HideGameUiForPhoto = hideUi;
                 cfg.Save();
             }
 
             ImGui.Spacing();
-            if (ImGui.Button("Auslösen", new Vector2(120, 32)))
+            if (ImGui.Button("Take photo", new Vector2(120, 32)))
                 camera.Trigger();
             ImGui.SameLine();
-            if (ImGui.Button("Abbrechen", new Vector2(120, 32)))
+            if (ImGui.Button("Cancel", new Vector2(120, 32)))
                 camera.Cancel();
         }
         else if (camera.State == CameraService.CameraState.Countdown)
         {
-            ImGui.TextUnformatted($"Aufnahme in {Math.Ceiling(camera.CountdownRemaining):0} …");
-            if (ImGui.Button("Abbrechen", new Vector2(120, 32)))
+            ImGui.TextUnformatted($"Taking photo in {Math.Ceiling(camera.CountdownRemaining):0} …");
+            if (ImGui.Button("Cancel", new Vector2(120, 32)))
                 camera.Cancel();
         }
         else
         {
-            ImGui.TextUnformatted("Bild wird gespeichert …");
+            ImGui.TextUnformatted("Saving picture …");
         }
     }
 
@@ -110,13 +110,13 @@ public sealed class CameraWindow : Window
         var white = ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.9f));
         var thin = ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.25f));
 
-        // Außerhalb des Rahmens abdunkeln.
+        // Darken everything outside the frame.
         draw.AddRectFilled(origin, new Vector2(end.X, min.Y), shade);
         draw.AddRectFilled(new Vector2(origin.X, max.Y), end, shade);
         draw.AddRectFilled(new Vector2(origin.X, min.Y), new Vector2(min.X, max.Y), shade);
         draw.AddRectFilled(new Vector2(max.X, min.Y), new Vector2(end.X, max.Y), shade);
 
-        // Rahmen + Drittel-Linien als Hilfe.
+        // Frame + rule-of-thirds guide lines.
         draw.AddRect(min, max, white, 0f, ImDrawFlags.None, 2f);
         for (var i = 1; i < 3; i++)
         {

@@ -6,7 +6,7 @@ using Penumbra.Api.IpcSubscribers;
 
 namespace Glamfastic.Ipc;
 
-/// <summary>Spricht über die offizielle Penumbra-IPC-Schnittstelle mit Penumbra.</summary>
+/// <summary>Talks to Penumbra through its official IPC API.</summary>
 public sealed class PenumbraIpc
 {
     private const int RequiredBreakingVersion = 5;
@@ -33,7 +33,7 @@ public sealed class PenumbraIpc
         redrawObject = new RedrawObject(pi);
     }
 
-    /// <summary>Ob Penumbra installiert, geladen und kompatibel ist (wird alle paar Sekunden neu geprüft).</summary>
+    /// <summary>Whether Penumbra is installed, loaded and compatible (re-checked every few seconds).</summary>
     public bool Available
     {
         get
@@ -63,12 +63,12 @@ public sealed class PenumbraIpc
         }
         catch (Exception ex)
         {
-            Plugin.Log.Debug(ex, "Penumbra: Collections konnten nicht gelesen werden.");
+            Plugin.Log.Debug(ex, "Penumbra: could not read collections.");
             return new Dictionary<Guid, string>();
         }
     }
 
-    /// <summary>Liefert die Collection, die gerade für den eigenen Charakter aktiv ist.</summary>
+    /// <summary>Returns the collection currently active on your own character.</summary>
     public (Guid Id, string Name)? GetCurrentCollection()
     {
         try
@@ -80,12 +80,12 @@ public sealed class PenumbraIpc
         }
         catch (Exception ex)
         {
-            Plugin.Log.Debug(ex, "Penumbra: aktuelle Collection konnte nicht gelesen werden.");
+            Plugin.Log.Debug(ex, "Penumbra: could not read the current collection.");
             return null;
         }
     }
 
-    /// <summary>Setzt die Collection. Gibt null bei Erfolg zurück, sonst eine Fehlermeldung.</summary>
+    /// <summary>Sets the collection. Returns null on success, otherwise an error message.</summary>
     public string? SetCollection(Guid collectionId, CollectionTarget target)
     {
         try
@@ -98,12 +98,12 @@ public sealed class PenumbraIpc
 
             return ec is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged
                 ? null
-                : $"Penumbra meldet: {ec}";
+                : $"Penumbra says: {ec}";
         }
         catch (Exception ex)
         {
-            Plugin.Log.Warning(ex, "Penumbra: Collection konnte nicht gesetzt werden.");
-            return "Penumbra ist nicht erreichbar.";
+            Plugin.Log.Warning(ex, "Penumbra: could not set collection.");
+            return "Penumbra is not reachable.";
         }
     }
 
@@ -115,7 +115,7 @@ public sealed class PenumbraIpc
         }
         catch (Exception ex)
         {
-            Plugin.Log.Debug(ex, "Penumbra: Redraw fehlgeschlagen.");
+            Plugin.Log.Debug(ex, "Penumbra: redraw failed.");
         }
     }
 }

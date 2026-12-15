@@ -4,12 +4,12 @@ using Dalamud.Configuration;
 
 namespace Glamfastic;
 
-/// <summary>Ein gespeichertes Outfit: Penumbra-Collection + Glamourer-Design + Vorschaubild.</summary>
+/// <summary>A saved outfit: Penumbra collection + Glamourer design + preview picture.</summary>
 [Serializable]
 public sealed class Outfit
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public string Name { get; set; } = "Neues Outfit";
+    public string Name { get; set; } = "New outfit";
     public string Category { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;
 
@@ -19,16 +19,16 @@ public sealed class Outfit
     public Guid? DesignId { get; set; }
     public string DesignName { get; set; } = string.Empty;
 
-    /// <summary>Dateiname des Vorschaubilds im Foto-Ordner des Plugins.</summary>
+    /// <summary>File name of the preview picture inside the plugin's photo folder.</summary>
     public string? ImageFile { get; set; }
 }
 
 public enum CollectionTarget
 {
-    /// <summary>Penumbra-Zuweisung "Your Character" – gilt für jeden Charakter, mit dem man eingeloggt ist.</summary>
+    /// <summary>Penumbra's "Your Character" assignment – works for whatever character you are logged in with.</summary>
     YourCharacter,
 
-    /// <summary>Individuelle Zuweisung nur für den gerade eingeloggten Charakter.</summary>
+    /// <summary>Individual assignment for the currently logged-in character only.</summary>
     CurrentCharacterOnly,
 }
 

@@ -1,52 +1,52 @@
 # Glamfastic
 
-Ich hatte keine Lust mehr, jedes Mal in Penumbra die Collection umzustellen und dann in Glamourer das passende Design zu suchen. Deshalb gibt's jetzt Glamfastic.
+I got tired of switching my collection in Penumbra and then digging for the matching design in Glamourer every single time. So now there's Glamfastic.
 
-Du legst dir Outfits an, und jedes Outfit merkt sich:
+You set up outfits, and every outfit remembers:
 
-- welche **Penumbra-Collection** an sein soll
-- welches **Glamourer-Design** dazugehört
-- ein **Foto**, damit du direkt siehst, was das für ein Outfit ist
+- which **Penumbra collection** should be on
+- which **Glamourer design** goes with it
+- a **photo**, so you can see right away which outfit it is
 
-Ein Klick und beides ist auf deinem Charakter. Ist egal, mit welchem Charakter du gerade eingeloggt bist.
+One click and both are on your character. Doesn't matter which character you're logged in with.
 
-Du brauchst dafür [Penumbra](https://github.com/xivdev/Penumbra) und [Glamourer](https://github.com/Ottermandias/Glamourer).
+You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https://github.com/Ottermandias/Glamourer).
 
-## Installieren
+## Install
 
-1. Im Spiel `/xlsettings` eingeben
-2. Reiter **Experimentell** (bzw. *Experimental*) aufmachen
-3. Bei **Custom Plugin Repositories** das hier reinkopieren:
+1. Type `/xlsettings` in game
+2. Open the **Experimental** tab
+3. Paste this into **Custom Plugin Repositories**:
    ```
    https://raw.githubusercontent.com/Sheyssu/Glamfastic/main/repo.json
    ```
-4. Aufs **+** klicken und unten **Speichern**
-5. `/xlplugins` öffnen, nach **Glamfastic** suchen und installieren
+4. Hit the **+** and then **Save** at the bottom
+5. Open `/xlplugins`, search for **Glamfastic** and install it
 
-Updates kommen dann ganz normal über Dalamud.
+Updates come through Dalamud like any other plugin.
 
-## So geht's
+## How it works
 
-- `/gf` (oder `/glamfastic`) macht das Fenster auf
-- **Neues Outfit** klicken, Namen eingeben, Collection und Design auswählen
-- Der kleine Pfeil neben der Collection nimmt einfach die, die gerade bei dir aktiv ist
-- Doppelklick aufs Bild oder **Outfit anwenden**, fertig
-- `/gf Name` zieht dir das Outfit direkt an, z. B. `/gf Sommerkleid`. Geht auch in Makros
-- Rechtsklick auf ein Outfit gibt ein kleines Menü
-- Löschen nur mit **Strg + Klick**, damit nicht aus Versehen was weg ist
+- `/gf` (or `/glamfastic`) opens the window
+- Click **New outfit**, give it a name, pick a collection and a design
+- The little arrow next to the collection just grabs whatever is active on you right now
+- Double-click the picture or hit **Apply outfit**, done
+- `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress`. Works in macros too
+- Right-click an outfit for a small menu
+- Deleting only works with **Ctrl + click**, so nothing disappears by accident
 
-### Fotos
+### Photos
 
-Klick auf **Foto aufnehmen**, dann kommt ein Rahmen. Kamera mit der Maus so hinschieben, wie du's haben willst, und **Auslösen** drücken. Nach dem Countdown wird das Spiel-UI kurz ausgeblendet und das Bild gespeichert. Plugin-Fenster sind nie mit drauf.
+Click **Take photo** and a frame shows up. Move the camera with your mouse until it looks the way you want and hit **Take photo**. After the countdown the game UI hides for a moment and the picture gets saved. Plugin windows are never in the shot.
 
-Die Bilder liegen als PNG im Plugin-Ordner, den findest du unter Einstellungen → **Foto-Ordner öffnen**.
+The pictures are saved as PNGs in the plugin folder, you can find it under Settings → **Open photo folder**.
 
-## Gut zu wissen
+## Good to know
 
-Standardmäßig wird die Collection auf **Your Character** gesetzt, das gilt dann für jeden Charakter. Wenn dein Charakter in Penumbra aber schon eine eigene Zuweisung hat, gewinnt die. Dann stell in den Einstellungen auf **Nur aktueller Charakter** um.
+By default the collection is set on **Your Character**, so it works for every character. If your character already has its own assignment in Penumbra though, that one wins. In that case switch to **Only the character you're logged in with** in the settings.
 
-## Selber bauen
+## Building it yourself
 
-Musst du eigentlich nicht, bei jedem Push auf `main` baut GitHub das Plugin automatisch und aktualisiert die `repo.json`.
+You don't really need to, every push to `main` makes GitHub build the plugin and update `repo.json` on its own.
 
-Falls doch: .NET 10 SDK installieren und `dotnet build -c Release`. Dalamud muss über XIVLauncher installiert sein oder `DALAMUD_HOME` auf einen Dalamud-Ordner zeigen.
+If you want to anyway: install the .NET 10 SDK and run `dotnet build -c Release`. Dalamud has to be installed through XIVLauncher, or `DALAMUD_HOME` has to point to a Dalamud folder.

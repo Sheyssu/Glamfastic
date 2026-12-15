@@ -4,10 +4,10 @@ namespace Glamfastic;
 
 public readonly record struct ApplyResult(bool Success, string Message);
 
-/// <summary>Wendet Outfits an: erst Penumbra-Collection, dann Glamourer-Design.</summary>
+/// <summary>Applies outfits: Penumbra collection first, then the Glamourer design.</summary>
 public sealed class OutfitService
 {
-    /// <summary>Index des GPose-Charakters in der Objekttabelle.</summary>
+    /// <summary>Object table index of the GPose actor.</summary>
     private const int GPoseActorIndex = 201;
 
     private readonly Plugin plugin;
@@ -17,10 +17,10 @@ public sealed class OutfitService
     public ApplyResult Apply(Outfit outfit)
     {
         if (Plugin.ObjectTable.LocalPlayer == null)
-            return new ApplyResult(false, "Du bist mit keinem Charakter eingeloggt.");
+            return new ApplyResult(false, "You're not logged in with a character.");
 
         if (outfit.CollectionId == null && outfit.DesignId == null)
-            return new ApplyResult(false, $"\"{outfit.Name}\" hat weder eine Collection noch ein Design hinterlegt.");
+            return new ApplyResult(false, $"\"{outfit.Name}\" has neither a collection nor a design set.");
 
         var errors = new List<string>();
         var done = new List<string>();
@@ -29,7 +29,7 @@ public sealed class OutfitService
         {
             if (!plugin.Penumbra.Available)
             {
-                errors.Add("Penumbra ist nicht geladen.");
+                errors.Add("Penumbra is not loaded.");
             }
             else
             {
@@ -41,7 +41,7 @@ public sealed class OutfitService
                 else
                 {
                     done.Add($"Collection \"{outfit.CollectionName}\"");
-                    // Penumbra zeichnet nicht immer selbst neu – sicherheitshalber neu zeichnen.
+                    // Penumbra doesn't always redraw on its own – redraw to be safe.
                     if (Plugin.Config.RedrawAfterCollectionChange && !Plugin.ClientState.IsGPosing)
                         plugin.Penumbra.RedrawPlayer();
                 }
@@ -52,7 +52,7 @@ public sealed class OutfitService
         {
             if (!plugin.Glamourer.Available)
             {
-                errors.Add("Glamourer ist nicht geladen.");
+                errors.Add("Glamourer is not loaded.");
             }
             else
             {
@@ -64,7 +64,7 @@ public sealed class OutfitService
                 else
                 {
                     done.Add($"Design \"{outfit.DesignName}\"");
-                    // In GPose gibt es eine eigene Kopie des Charakters – die bekommt das Design auch.
+                    // GPose has its own copy of the character – give it the design too.
                     if (Plugin.ClientState.IsGPosing && Plugin.ObjectTable[GPoseActorIndex] != null)
                         plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex);
                 }
@@ -73,10 +73,10 @@ public sealed class OutfitService
 
         if (errors.Count > 0)
         {
-            var prefix = done.Count > 0 ? $"Teilweise angewendet ({string.Join(", ", done)}). " : string.Empty;
+            var prefix = done.Count > 0 ? $"Partly applied ({string.Join(", ", done)}). " : string.Empty;
             return new ApplyResult(false, prefix + string.Join(" ", errors));
         }
 
-        return new ApplyResult(true, $"\"{outfit.Name}\" angewendet: {string.Join(" + ", done)}.");
+        return new ApplyResult(true, $"Applied \"{outfit.Name}\": {string.Join(" + ", done)}.");
     }
 }

@@ -10,13 +10,13 @@ using FFXIVClientStructs.FFXIV.Client.UI;
 namespace Glamfastic.Camera;
 
 /// <summary>
-/// Nimmt ein Vorschaubild vom Spielbild auf.
-/// Ablauf: Rahmen anzeigen → Countdown → Spiel-UI kurz ausblenden → Bild vor den Plugin-Fenstern
-/// abgreifen (offizielle Dalamud-Funktion) → zuschneiden, verkleinern, als PNG speichern.
+/// Takes a preview picture of the game.
+/// Flow: show frame → countdown → briefly hide the game UI → grab the frame before plugin windows
+/// are drawn (official Dalamud API) → crop, scale down, save as PNG.
 /// </summary>
 public sealed class CameraService : IDisposable
 {
-    // WIC-Container-GUID für PNG (GUID_ContainerFormatPng).
+    // WIC container GUID for PNG (GUID_ContainerFormatPng).
     private static readonly Guid PngContainerGuid = new("1b7cfaf4-713f-473c-bbcd-6137425faeaf");
 
     public enum CameraState
@@ -36,14 +36,14 @@ public sealed class CameraService : IDisposable
     public double CountdownRemaining { get; private set; }
     public string? LastError { get; private set; }
 
-    /// <summary>Wird vom Kamera-Fenster jedes Frame gesetzt (ImGui-ID des Hauptbildschirms).</summary>
+    /// <summary>Set by the camera window every frame (ImGui ID of the main viewport).</summary>
     public uint MainViewportId { get; set; }
 
     public CameraService(Plugin plugin) => this.plugin = plugin;
 
     public bool IsActive => State != CameraState.Idle;
 
-    /// <summary>Berechnet den Aufnahme-Rahmen in Pixeln (oben links, Größe) für die gegebene Bildschirmgröße.</summary>
+    /// <summary>Calculates the capture frame in pixels (top left, size) for the given screen size.</summary>
     public static (Vector2 Min, Vector2 Size) GetFrame(Vector2 screen)
     {
         var cfg = Plugin.Config;
@@ -76,7 +76,7 @@ public sealed class CameraService : IDisposable
         Target = outfit;
         LastError = null;
         State = CameraState.Framing;
-        // Damit der Rahmen sichtbar bleibt, wenn man das Spiel-UI selbst ausblendet.
+        // Keep the frame visible when you hide the game UI yourself.
         Plugin.PluginInterface.UiBuilder.DisableUserUiHide = true;
         plugin.MainWindow.IsOpen = false;
         plugin.CameraWindow.IsOpen = true;
@@ -128,7 +128,7 @@ public sealed class CameraService : IDisposable
             if (Plugin.Config.HideGameUiForPhoto)
             {
                 await Plugin.Framework.RunOnFrameworkThread(HideGameUi);
-                // Ein paar Frames warten, bis das Spiel ohne UI gezeichnet hat.
+                // Wait a few frames until the game has drawn without UI.
                 await Plugin.Framework.DelayTicks(4, token);
             }
 
@@ -137,12 +137,12 @@ public sealed class CameraService : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Abgebrochen – nichts zu tun.
+            // Cancelled – nothing to do.
         }
         catch (Exception ex)
         {
-            Plugin.Log.Error(ex, "Glamfastic: Foto konnte nicht aufgenommen werden.");
-            LastError = "Foto konnte nicht aufgenommen werden: " + ex.Message;
+            Plugin.Log.Error(ex, "Glamfastic: could not take photo.");
+            LastError = "Couldn't take the photo: " + ex.Message;
             Plugin.ChatGui.PrintError("[Glamfastic] " + LastError);
         }
         finally
@@ -163,16 +163,16 @@ public sealed class CameraService : IDisposable
         var args = new ImGuiViewportTextureArgs
         {
             ViewportId = MainViewportId,
-            TakeBeforeImGuiRender = true, // Bild ohne Plugin-Fenster
+            TakeBeforeImGuiRender = true, // picture without plugin windows
             KeepTransparency = false,
             AutoUpdate = false,
             Uv0 = min / screen,
             Uv1 = (min + size) / screen,
         };
 
-        using var shot = await Plugin.TextureProvider.CreateFromImGuiViewportAsync(args, "Glamfastic Foto", token);
+        using var shot = await Plugin.TextureProvider.CreateFromImGuiViewportAsync(args, "Glamfastic photo", token);
 
-        // Spiel-UI so früh wie möglich wieder einblenden.
+        // Bring the game UI back as early as possible.
         await Plugin.Framework.RunOnFrameworkThread(RestoreGameUi);
 
         var w = shot.Width;
@@ -186,7 +186,7 @@ public sealed class CameraService : IDisposable
             shot,
             new TextureModificationArgs { NewWidth = newW, NewHeight = newH, MakeOpaque = true },
             true,
-            "Glamfastic Foto (skaliert)",
+            "Glamfastic photo (scaled)",
             token);
 
         var fileName = $"{outfit.Id:N}_{DateTime.Now:yyyyMMdd_HHmmss}.png";
@@ -202,7 +202,7 @@ public sealed class CameraService : IDisposable
 
     private static Vector2 lastScreenSize = new(1920, 1080);
 
-    /// <summary>Wird vom Kamera-Fenster mit der aktuellen Bildschirmgröße aktualisiert.</summary>
+    /// <summary>Updated by the camera window with the current screen size.</summary>
     public static void UpdateScreenSize(Vector2 size)
     {
         if (size.X > 0 && size.Y > 0)
@@ -215,7 +215,7 @@ public sealed class CameraService : IDisposable
         outfit.ImageFile = Path.GetFileName(path);
         Plugin.Config.Save();
         DeleteImageFile(old);
-        Plugin.ChatGui.Print($"[Glamfastic] Foto für \"{outfit.Name}\" gespeichert.");
+        Plugin.ChatGui.Print($"[Glamfastic] Saved photo for \"{outfit.Name}\".");
     }
 
     public static void DeleteImageFile(string? fileName)
@@ -230,7 +230,7 @@ public sealed class CameraService : IDisposable
         }
         catch (Exception ex)
         {
-            Plugin.Log.Debug(ex, "Altes Foto konnte nicht gelöscht werden.");
+            Plugin.Log.Debug(ex, "Could not delete old photo.");
         }
     }
 

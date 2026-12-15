@@ -6,7 +6,7 @@ using Glamourer.Api.IpcSubscribers;
 
 namespace Glamfastic.Ipc;
 
-/// <summary>Spricht über die offizielle Glamourer-IPC-Schnittstelle mit Glamourer.</summary>
+/// <summary>Talks to Glamourer through its official IPC API.</summary>
 public sealed class GlamourerIpc
 {
     private const int RequiredMajorVersion = 1;
@@ -54,12 +54,12 @@ public sealed class GlamourerIpc
         }
         catch (Exception ex)
         {
-            Plugin.Log.Debug(ex, "Glamourer: Designs konnten nicht gelesen werden.");
+            Plugin.Log.Debug(ex, "Glamourer: could not read designs.");
             return new Dictionary<Guid, string>();
         }
     }
 
-    /// <summary>Wendet ein Design an. Gibt null bei Erfolg zurück, sonst eine Fehlermeldung.</summary>
+    /// <summary>Applies a design. Returns null on success, otherwise an error message.</summary>
     public string? ApplyDesign(Guid designId, int objectIndex)
     {
         try
@@ -68,16 +68,16 @@ public sealed class GlamourerIpc
             return ec switch
             {
                 GlamourerApiEc.Success or GlamourerApiEc.NothingDone => null,
-                GlamourerApiEc.DesignNotFound => "Das Glamourer-Design existiert nicht mehr.",
-                GlamourerApiEc.ActorNotFound => "Dein Charakter wurde nicht gefunden.",
-                GlamourerApiEc.InvalidKey => "Der Charakter ist in Glamourer gesperrt (von einem anderen Plugin).",
-                _ => $"Glamourer meldet: {ec}",
+                GlamourerApiEc.DesignNotFound => "That Glamourer design doesn't exist anymore.",
+                GlamourerApiEc.ActorNotFound => "Couldn't find your character.",
+                GlamourerApiEc.InvalidKey => "Your character is locked in Glamourer (by another plugin).",
+                _ => $"Glamourer says: {ec}",
             };
         }
         catch (Exception ex)
         {
-            Plugin.Log.Warning(ex, "Glamourer: Design konnte nicht angewendet werden.");
-            return "Glamourer ist nicht erreichbar.";
+            Plugin.Log.Warning(ex, "Glamourer: could not apply design.");
+            return "Glamourer is not reachable.";
         }
     }
 }

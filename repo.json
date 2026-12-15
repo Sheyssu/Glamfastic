@@ -4,8 +4,8 @@
     "Name": "Glamfastic",
     "InternalName": "Glamfastic",
     "AssemblyVersion": "1.0.2.0",
-    "Punchline": "Outfits mit Penumbra-Collection, Glamourer-Design und Foto per Klick wechseln.",
-    "Description": "Speichere Outfits als Einträge: Jeder Eintrag verbindet eine Penumbra-Collection mit einem Glamourer-Design und einem Vorschaubild. Ein Klick aktiviert beides auf deinem aktuellen Charakter. Mit der Kamera-Funktion fotografierst du deinen Charakter ohne Spiel-UI und speicherst das Bild direkt als Vorschau.\n\nBenötigt Penumbra und Glamourer.",
+    "Punchline": "Switch Penumbra collections and Glamourer designs in one click, with a photo of every outfit.",
+    "Description": "Save your outfits as entries: each one links a Penumbra collection with a Glamourer design and a preview picture. One click switches both on whatever character you're logged in with. The built-in camera takes a picture of your character without the game UI and saves it right in the plugin as a preview.\n\nNeeds Penumbra and Glamourer.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Sheyssu/Glamfastic",
     "Tags": [
