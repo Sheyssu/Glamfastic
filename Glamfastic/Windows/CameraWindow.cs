@@ -91,7 +91,11 @@ public sealed class CameraWindow : Window
         {
             cfg.HideGameUiForPhoto = hideUi;
             cfg.Save();
+            camera.UpdateGameUiHidden();
         }
+
+        if (cfg.HideGameUiForPhoto && !CameraService.GameUiHiddenNow && System.DateTime.UtcNow - camera.FramingStarted > System.TimeSpan.FromSeconds(1))
+            ImGui.TextColored(Theme.Bad, "The game UI couldn't be hidden automatically.\nPress Scroll Lock to hide it yourself.");
 
         ImGui.Spacing();
         if (Theme.AccentButton("Take photo", new Vector2(Theme.Scale(140), Theme.Scale(34))))

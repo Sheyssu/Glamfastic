@@ -11,8 +11,9 @@ namespace Glamfastic.Camera;
 
 /// <summary>
 /// Takes a preview picture of the game.
-/// Flow: show a box you can move and resize → briefly hide the game UI → grab the frame before plugin
-/// windows are drawn (official Dalamud API) → crop to the box, scale down, save as PNG.
+/// Flow: hide the game UI and show a box you can move and resize → a live copy of the game picture
+/// (taken before any plugin window is drawn, official Dalamud API) runs in the background →
+/// on "Take photo" that copy gets cropped to the box, scaled down and saved as PNG.
 /// </summary>
 public sealed class CameraService : IDisposable
 {
@@ -31,10 +32,12 @@ public sealed class CameraService : IDisposable
     private readonly Plugin plugin;
     private CancellationTokenSource? cts;
     private bool weHidGameUi;
+    private Task<Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap>? liveTask;
     private static Vector2 lastScreenSize = new(1920, 1080);
 
     public CameraState State { get; private set; } = CameraState.Idle;
     public Outfit? Target { get; private set; }
+    public DateTime FramingStarted { get; private set; }
 
     /// <summary>Set by the frame window every frame (ImGui ID of the main viewport).</summary>
     public uint MainViewportId { get; set; }
@@ -113,8 +116,24 @@ public sealed class CameraService : IDisposable
         Cancel();
         Target = outfit;
         State = CameraState.Framing;
+        FramingStarted = DateTime.UtcNow;
         // Keep the box visible when you hide the game UI yourself.
         Plugin.PluginInterface.UiBuilder.DisableUserUiHide = true;
+
+        // Hide the game UI right away, so what you see is what ends up in the photo.
+        if (Plugin.Config.HideGameUiForPhoto)
+            Plugin.Framework.RunOnFrameworkThread(HideGameUi);
+
+        // Live copy of the game picture without any plugin windows on it.
+        MainViewportId = Dalamud.Bindings.ImGui.ImGui.GetMainViewport().ID;
+        liveTask = Plugin.TextureProvider.CreateFromImGuiViewportAsync(new ImGuiViewportTextureArgs
+        {
+            ViewportId = MainViewportId,
+            TakeBeforeImGuiRender = true,
+            KeepTransparency = false,
+            AutoUpdate = true,
+        }, "Glamfastic live view");
+
         plugin.MainWindow.IsOpen = false;
         plugin.FrameWindow.IsOpen = true;
         plugin.CameraWindow.IsOpen = true;
@@ -143,8 +162,35 @@ public sealed class CameraService : IDisposable
         }
     }
 
+    /// <summary>Called when the "hide game UI" checkbox changes while the box is shown.</summary>
+    public void UpdateGameUiHidden()
+    {
+        if (!IsActive)
+            return;
+        if (Plugin.Config.HideGameUiForPhoto)
+            Plugin.Framework.RunOnFrameworkThread(HideGameUi);
+        else
+            Plugin.Framework.RunOnFrameworkThread(RestoreGameUi);
+    }
+
+    /// <summary>Whether the game says its UI is hidden right now.</summary>
+    public static bool GameUiHiddenNow => IsGameUiHidden();
+
+    private void DisposeLive()
+    {
+        var task = liveTask;
+        liveTask = null;
+        task?.ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully)
+                t.Result.Dispose();
+        });
+    }
+
     private void Finish(bool reopenMain)
     {
+        DisposeLive();
+        Plugin.Framework.RunOnFrameworkThread(RestoreGameUi);
         State = CameraState.Idle;
         Target = null;
         Plugin.PluginInterface.UiBuilder.DisableUserUiHide = false;
@@ -160,20 +206,15 @@ public sealed class CameraService : IDisposable
         {
             if (Plugin.Config.HideGameUiForPhoto)
             {
+                // The UI was hidden when the box opened – make sure it still is.
                 await Plugin.Framework.RunOnFrameworkThread(HideGameUi);
-
-                // Wait until the game reports the UI as hidden …
-                var deadline = DateTime.UtcNow.AddSeconds(2);
+                var deadline = DateTime.UtcNow.AddSeconds(1);
                 while (DateTime.UtcNow < deadline && !await Plugin.Framework.RunOnFrameworkThread(IsGameUiHidden))
                     await Plugin.Framework.DelayTicks(1, token);
-
-                // … then give its fade-out animation time to finish before grabbing the picture.
-                await Task.Delay(400, token);
-                await Plugin.Framework.DelayTicks(3, token);
-
-                if (!await Plugin.Framework.RunOnFrameworkThread(IsGameUiHidden))
-                    Plugin.Log.Warning("Glamfastic: game UI still reports as visible before the photo.");
             }
+
+            // Let the live copy catch up with a couple of fresh frames.
+            await Plugin.Framework.DelayTicks(3, token);
 
             var path = await CaptureAsync(outfit, token);
             await Plugin.Framework.RunOnFrameworkThread(() => SetImage(outfit, path));
@@ -202,31 +243,21 @@ public sealed class CameraService : IDisposable
     {
         var screen = lastScreenSize;
         var (min, size) = GetFrame(screen);
-        var args = new ImGuiViewportTextureArgs
-        {
-            ViewportId = MainViewportId,
-            TakeBeforeImGuiRender = true, // picture without plugin windows
-            KeepTransparency = false,
-            AutoUpdate = false,
-            Uv0 = min / screen,
-            Uv1 = (min + size) / screen,
-        };
+        var live = await (liveTask ?? throw new InvalidOperationException("The live view isn't running."));
+        var uv0 = min / screen;
+        var uv1 = (min + size) / screen;
+        var shot = new Vector2(live.Width, live.Height) * (uv1 - uv0);
 
-        using var shot = await Plugin.TextureProvider.CreateFromImGuiViewportAsync(args, "Glamfastic photo", token);
-
-        // Bring the game UI back as early as possible.
-        await Plugin.Framework.RunOnFrameworkThread(RestoreGameUi);
-
-        var w = shot.Width;
-        var h = shot.Height;
+        var w = (int)shot.X;
+        var h = (int)shot.Y;
         var max = Math.Max(256, Plugin.Config.PhotoMaxSize);
         var factor = Math.Min(1f, max / (float)Math.Max(w, h));
         var newW = Math.Max(1, (int)MathF.Round(w * factor));
         var newH = Math.Max(1, (int)MathF.Round(h * factor));
 
         using var scaled = await Plugin.TextureProvider.CreateFromExistingTextureAsync(
-            shot,
-            new TextureModificationArgs { NewWidth = newW, NewHeight = newH, MakeOpaque = true },
+            live,
+            new TextureModificationArgs { Uv0 = uv0, Uv1 = uv1, NewWidth = newW, NewHeight = newH, MakeOpaque = true },
             true,
             "Glamfastic photo (scaled)",
             token);
@@ -293,6 +324,7 @@ public sealed class CameraService : IDisposable
     public void Dispose()
     {
         cts?.Cancel();
+        DisposeLive();
         if (weHidGameUi)
             Plugin.Framework.RunOnFrameworkThread(RestoreGameUi);
         Plugin.PluginInterface.UiBuilder.DisableUserUiHide = false;

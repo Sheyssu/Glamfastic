@@ -38,7 +38,7 @@ Updates come through Dalamud like any other plugin.
 
 ### Photos
 
-Click **Take photo** and a box shows up on your screen. Drag it around with your mouse, pull the edges or corners to make it bigger or smaller, or use the mouse wheel on it. Outside the box you can still move the game camera like normal. When it looks right, hit **Take photo** (or double-click the box). The game UI hides for a moment and exactly what's in the box gets saved. Plugin windows are never in the shot.
+Click **Take photo**, the game UI hides and a box shows up on your screen. Drag it around with your mouse, pull the edges or corners to make it bigger or smaller, or use the mouse wheel on it. Outside the box you can still move the game camera like normal. When it looks right, hit **Take photo** (or double-click the box). Exactly what you see in the box gets saved and the UI comes back. Plugin windows are never in the shot.
 
 The pictures are saved as PNGs in the plugin folder, you can find it under Settings → **Open photo folder**.
 
