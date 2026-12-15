@@ -7,7 +7,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Components;
-using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using Glamfastic.Camera;
 
@@ -15,18 +14,14 @@ namespace Glamfastic.Windows;
 
 public sealed class MainWindow : Window
 {
-    private static readonly Vector4 Green = new(0.45f, 0.85f, 0.45f, 1f);
-    private static readonly Vector4 Red = new(0.95f, 0.45f, 0.45f, 1f);
-    private static readonly Vector4 Grey = new(0.6f, 0.6f, 0.6f, 1f);
-
     private readonly Plugin plugin;
 
     private Guid? selectedId;
     private string search = string.Empty;
-    private string collectionFilter = string.Empty;
-    private string designFilter = string.Empty;
+    private string comboFilter = string.Empty;
     private Dictionary<Guid, string> collections = new();
     private Dictionary<Guid, string> designs = new();
+    private Dictionary<Guid, string> profiles = new();
     private string statusMessage = string.Empty;
     private bool statusIsError;
     private DateTime statusTime;
@@ -39,14 +34,18 @@ public sealed class MainWindow : Window
         this.plugin = plugin;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(640, 420),
+            MinimumSize = new Vector2(720, 480),
             MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
         };
-        Size = new Vector2(900, 600);
+        Size = new Vector2(980, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
     public override void OnOpen() => RefreshLists();
+
+    public override void PreDraw() => Theme.Push();
+
+    public override void PostDraw() => Theme.Pop();
 
     private void RefreshLists()
     {
@@ -54,8 +53,10 @@ public sealed class MainWindow : Window
             collections = plugin.Penumbra.GetCollections();
         if (plugin.Glamourer.Available)
             designs = plugin.Glamourer.GetDesigns();
+        if (plugin.CustomizePlus.Available)
+            profiles = plugin.CustomizePlus.GetProfiles().ToDictionary(p => p.Id, p => p.Name);
 
-        // Update names in case they were renamed in Penumbra/Glamourer.
+        // Update names in case they were renamed in the other plugins.
         var changed = false;
         foreach (var o in Plugin.Config.Outfits)
         {
@@ -70,62 +71,16 @@ public sealed class MainWindow : Window
                 o.DesignName = dn;
                 changed = true;
             }
+
+            if (o.ProfileId is { } p && profiles.TryGetValue(p, out var pn) && pn != o.ProfileName)
+            {
+                o.ProfileName = pn;
+                changed = true;
+            }
         }
 
         if (changed)
             Plugin.Config.Save();
-    }
-
-    public override void Draw()
-    {
-        DrawStatusBar();
-        ImGui.Separator();
-
-        if (ImGui.BeginTabBar("##tabs"))
-        {
-            if (ImGui.BeginTabItem("Outfits"))
-            {
-                DrawOutfitsTab();
-                ImGui.EndTabItem();
-            }
-
-            var flags = ShowSettings ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-            ShowSettings = false;
-            if (ImGui.BeginTabItem("Settings", flags))
-            {
-                DrawSettingsTab();
-                ImGui.EndTabItem();
-            }
-
-            ImGui.EndTabBar();
-        }
-    }
-
-    private void DrawStatusBar()
-    {
-        DrawPluginStatus("Penumbra", plugin.Penumbra.Available);
-        ImGui.SameLine(0, 20);
-        DrawPluginStatus("Glamourer", plugin.Glamourer.Available);
-        ImGui.SameLine(0, 20);
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.SyncAlt, "Reload lists"))
-            RefreshLists();
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Reloads collections and designs from Penumbra and Glamourer.");
-
-        if (statusMessage.Length > 0 && DateTime.UtcNow - statusTime < TimeSpan.FromSeconds(8))
-        {
-            ImGui.SameLine(0, 20);
-            ImGui.TextColored(statusIsError ? Red : Green, statusMessage);
-        }
-    }
-
-    private static void DrawPluginStatus(string name, bool ok)
-    {
-        ImGui.TextColored(ok ? Green : Red, ok ? "●" : "○");
-        ImGui.SameLine(0, 4);
-        ImGui.TextUnformatted(ok ? name : $"{name} missing");
-        if (!ok && ImGui.IsItemHovered())
-            ImGui.SetTooltip($"{name} is not installed or not loaded.");
     }
 
     private void SetStatus(string message, bool error)
@@ -135,45 +90,151 @@ public sealed class MainWindow : Window
         statusTime = DateTime.UtcNow;
     }
 
-    // ---------------------------------------------------------------- Outfits
-
-    private void DrawOutfitsTab()
+    public override void Draw()
     {
-        var cfg = Plugin.Config;
+        DrawHeader();
+        ImGui.Spacing();
 
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Plus, "New outfit"))
+        if (ShowSettings)
+            DrawSettings();
+        else
+            DrawOutfits();
+    }
+
+    // ---------------------------------------------------------------- Header
+
+    private void DrawHeader()
+    {
+        ImGui.SetWindowFontScale(1.35f);
+        ImGui.TextColored(Theme.Accent, "Glamfastic");
+        ImGui.SetWindowFontScale(1f);
+
+        ImGui.SameLine(0, Theme.Scale(18));
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Theme.Scale(3));
+        Theme.StatusPill("Penumbra", plugin.Penumbra.Available);
+        ImGui.SameLine(0, 6);
+        Theme.StatusPill("Glamourer", plugin.Glamourer.Available);
+        ImGui.SameLine(0, 6);
+        Theme.StatusPill("Customize+", plugin.CustomizePlus.Available);
+
+        // Right side: search, reload, settings, new outfit.
+        var buttonSize = ImGui.GetFrameHeight();
+        var newLabel = "New outfit";
+        var newWidth = ImGui.CalcTextSize(newLabel).X + Theme.Scale(24);
+        var searchWidth = Theme.Scale(190);
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var rightWidth = searchWidth + buttonSize * 2 + newWidth + spacing * 3;
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - rightWidth));
+
+        if (!ShowSettings)
         {
-            var outfit = new Outfit { Name = $"Outfit {cfg.Outfits.Count + 1}" };
-            cfg.Outfits.Add(outfit);
-            cfg.Save();
-            selectedId = outfit.Id;
+            ImGui.SetNextItemWidth(searchWidth);
+            ImGui.InputTextWithHint("##search", "Search outfits …", ref search, 100);
+        }
+        else
+        {
+            ImGui.Dummy(new Vector2(searchWidth, buttonSize));
         }
 
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(220);
-        ImGui.InputTextWithHint("##search", "Search …", ref search, 100);
+        if (ImGuiComponents.IconButton("##reload", FontAwesomeIcon.SyncAlt))
+        {
+            RefreshLists();
+            SetStatus("Lists reloaded.", false);
+        }
 
-        var detailWidth = 330f * ImGuiHelpers.GlobalScale;
-        var listWidth = Math.Max(150f, ImGui.GetContentRegionAvail().X - detailWidth - ImGui.GetStyle().ItemSpacing.X);
-
-        if (ImGui.BeginChild("##list", new Vector2(listWidth, 0), true))
-            DrawOutfitGrid();
-        ImGui.EndChild();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Reload collections, designs and profiles");
 
         ImGui.SameLine();
+        var settingsActive = ShowSettings;
+        if (settingsActive)
+            ImGui.PushStyleColor(ImGuiCol.Button, Theme.AccentDark);
+        if (ImGuiComponents.IconButton("##settings", FontAwesomeIcon.Cog))
+            ShowSettings = !ShowSettings;
+        if (settingsActive)
+            ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(ShowSettings ? "Back to outfits" : "Settings");
 
-        if (ImGui.BeginChild("##details", new Vector2(0, 0), true))
+        ImGui.SameLine();
+        if (Theme.AccentButton(newLabel, new Vector2(newWidth, buttonSize)))
+            CreateOutfit();
+
+        if (statusMessage.Length > 0 && DateTime.UtcNow - statusTime < TimeSpan.FromSeconds(8))
+        {
+            Theme.Icon(statusIsError ? FontAwesomeIcon.ExclamationTriangle : FontAwesomeIcon.CheckCircle,
+                statusIsError ? Theme.Bad : Theme.Good);
+            ImGui.SameLine();
+            ImGui.TextColored(statusIsError ? Theme.Bad : Theme.Good, statusMessage);
+        }
+    }
+
+    private void CreateOutfit()
+    {
+        var cfg = Plugin.Config;
+        var outfit = new Outfit { Name = $"Outfit {cfg.Outfits.Count + 1}" };
+        cfg.Outfits.Add(outfit);
+        cfg.Save();
+        selectedId = outfit.Id;
+        ShowSettings = false;
+    }
+
+    // ---------------------------------------------------------------- Outfits
+
+    private void DrawOutfits()
+    {
+        var cfg = Plugin.Config;
+        var detailWidth = Theme.Scale(340);
+        var listWidth = Math.Max(Theme.Scale(180), ImGui.GetContentRegionAvail().X - detailWidth - ImGui.GetStyle().ItemSpacing.X);
+
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 12));
+        if (ImGui.BeginChild("##list", new Vector2(listWidth, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding))
+        {
+            if (cfg.Outfits.Count == 0)
+                DrawEmptyState();
+            else
+                DrawOutfitGrid();
+        }
+
+        ImGui.EndChild();
+        ImGui.SameLine();
+
+        if (ImGui.BeginChild("##details", new Vector2(0, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding))
         {
             var selected = cfg.Outfits.FirstOrDefault(o => o.Id == selectedId);
             if (selected == null)
-                ImGui.TextColored(Grey, cfg.Outfits.Count == 0
-                    ? "No outfits yet. Click \"New outfit\"."
-                    : "Pick an outfit on the left.");
+                DrawCenteredHint(FontAwesomeIcon.HandPointer, "Pick an outfit on the left", "or create a new one.");
             else
                 DrawDetails(selected);
         }
 
         ImGui.EndChild();
+        ImGui.PopStyleVar();
+    }
+
+    private void DrawEmptyState()
+    {
+        DrawCenteredHint(FontAwesomeIcon.Tshirt, "No outfits yet", "Create your first one and link a collection, design and photo.");
+        var width = Theme.Scale(180);
+        ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
+        if (Theme.AccentButton("Create first outfit", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
+            CreateOutfit();
+    }
+
+    private static void DrawCenteredHint(FontAwesomeIcon icon, string title, string text)
+    {
+        var avail = ImGui.GetContentRegionAvail();
+        var start = ImGui.GetCursorScreenPos();
+        var center = start + new Vector2(avail.X / 2f, avail.Y * 0.38f);
+        var draw = ImGui.GetWindowDrawList();
+        Theme.DrawIcon(draw, icon, center, Theme.U32(Theme.AccentSoft with { W = 0.6f }), 3f);
+
+        var titleSize = ImGui.CalcTextSize(title);
+        draw.AddText(center + new Vector2(-titleSize.X / 2f, Theme.Scale(40)), Theme.U32(new Vector4(0.92f, 0.9f, 0.95f, 1f)), title);
+        var textSize = ImGui.CalcTextSize(text);
+        draw.AddText(center + new Vector2(-textSize.X / 2f, Theme.Scale(40) + titleSize.Y + 4), Theme.U32(Theme.Muted), text);
+        ImGui.SetCursorScreenPos(new Vector2(start.X, center.Y + Theme.Scale(40) + titleSize.Y * 2 + 20));
     }
 
     private IEnumerable<Outfit> FilteredOutfits()
@@ -183,7 +244,8 @@ public sealed class MainWindow : Window
             || o.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
             || o.Category.Contains(term, StringComparison.OrdinalIgnoreCase)
             || o.CollectionName.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || o.DesignName.Contains(term, StringComparison.OrdinalIgnoreCase));
+            || o.DesignName.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || o.ProfileName.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
     private void DrawOutfitGrid()
@@ -196,7 +258,7 @@ public sealed class MainWindow : Window
 
         if (groups.Count == 0)
         {
-            ImGui.TextColored(Grey, "No outfits found.");
+            DrawCenteredHint(FontAwesomeIcon.Search, "Nothing found", "Try a different search.");
             return;
         }
 
@@ -206,25 +268,27 @@ public sealed class MainWindow : Window
             if (showHeaders)
             {
                 var header = group.Key.Length == 0 ? "No category" : group.Key;
-                if (!ImGui.CollapsingHeader($"{header} ({group.Count()})###cat_{header}", ImGuiTreeNodeFlags.DefaultOpen))
+                if (!ImGui.CollapsingHeader($"{header}  ({group.Count()})###cat_{header}", ImGuiTreeNodeFlags.DefaultOpen))
                     continue;
+                ImGui.Spacing();
             }
 
             DrawCards(group.ToList());
+            ImGui.Spacing();
         }
     }
 
     private void DrawCards(List<Outfit> outfits)
     {
-        var thumb = Plugin.Config.ThumbnailSize * ImGuiHelpers.GlobalScale;
-        var cardSize = new Vector2(thumb, thumb * 4f / 3f + ImGui.GetTextLineHeightWithSpacing());
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var width = Plugin.Config.ThumbnailSize * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        var cardSize = new Vector2(width, width * 4f / 3f);
+        var spacing = Theme.Scale(10);
         var perRow = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X + spacing) / (cardSize.X + spacing)));
 
         for (var i = 0; i < outfits.Count; i++)
         {
             if (i % perRow != 0)
-                ImGui.SameLine();
+                ImGui.SameLine(0, spacing);
             DrawCard(outfits[i], cardSize);
         }
     }
@@ -232,14 +296,15 @@ public sealed class MainWindow : Window
     private void DrawCard(Outfit outfit, Vector2 size)
     {
         var draw = ImGui.GetWindowDrawList();
-        var pos = ImGui.GetCursorScreenPos();
+        var min = ImGui.GetCursorScreenPos();
+        var max = min + size;
+        const float rounding = 8f;
+
         var clicked = ImGui.InvisibleButton($"##card_{outfit.Id}", size);
         var hovered = ImGui.IsItemHovered();
-        var doubleClicked = hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
-
         if (clicked)
             selectedId = outfit.Id;
-        if (doubleClicked)
+        if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             ApplyOutfit(outfit);
 
         if (ImGui.BeginPopupContextItem($"##ctx_{outfit.Id}"))
@@ -248,66 +313,69 @@ public sealed class MainWindow : Window
                 ApplyOutfit(outfit);
             if (ImGui.Selectable("Take photo"))
                 plugin.Camera.Begin(outfit);
+            if (ImGui.Selectable("Duplicate"))
+                Duplicate(outfit);
             ImGui.EndPopup();
         }
 
-        if (hovered)
-            ImGui.SetTooltip($"{outfit.Name}\nCollection: {Display(outfit.CollectionName, outfit.CollectionId)}\nDesign: {Display(outfit.DesignName, outfit.DesignId)}\n\nDouble-click: apply · Right-click: menu");
-
-        var imageHeight = size.X * 4f / 3f;
-        var imageMin = pos;
-        var imageMax = pos + new Vector2(size.X, imageHeight);
-        draw.AddRectFilled(imageMin, imageMax, ImGui.GetColorU32(ImGuiCol.FrameBg), 4f);
-        if (!DrawImageFitted(draw, outfit, imageMin, imageMax))
+        // Picture (or placeholder)
+        draw.AddRectFilled(min, max, Theme.U32(new Vector4(1f, 1f, 1f, 0.05f)), rounding);
+        var wrap = GetImage(outfit);
+        if (wrap != null)
         {
-            var text = "No photo";
-            var ts = ImGui.CalcTextSize(text);
-            draw.AddText(imageMin + (imageMax - imageMin - ts) / 2f, ImGui.GetColorU32(ImGuiCol.TextDisabled), text);
+            Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, max, rounding);
+        }
+        else
+        {
+            Theme.DrawIcon(draw, FontAwesomeIcon.Camera, min + size / 2f - new Vector2(0, Theme.Scale(10)), Theme.U32(Theme.Muted with { W = 0.5f }), 2f);
         }
 
-        var isSelected = outfit.Id == selectedId;
-        if (isSelected || hovered)
-        {
-            var color = isSelected ? ImGui.GetColorU32(ImGuiCol.CheckMark) : ImGui.GetColorU32(ImGuiCol.ButtonHovered);
-            draw.AddRect(imageMin, imageMax, color, 4f, ImDrawFlags.None, isSelected ? 3f : 2f);
-        }
-
-        var name = Ellipsize(outfit.Name, size.X);
+        // Name bar
+        var barHeight = ImGui.GetTextLineHeight() + Theme.Scale(10);
+        var barMin = new Vector2(min.X, max.Y - barHeight);
+        draw.AddRectFilled(barMin, max, Theme.U32(new Vector4(0.05f, 0.04f, 0.07f, 0.78f)), rounding, ImDrawFlags.RoundCornersBottom);
+        var name = Theme.Ellipsize(outfit.Name, size.X - Theme.Scale(12));
         var nameSize = ImGui.CalcTextSize(name);
-        draw.AddText(new Vector2(pos.X + (size.X - nameSize.X) / 2f, imageMax.Y + 2), ImGui.GetColorU32(ImGuiCol.Text), name);
-    }
+        draw.AddText(new Vector2(min.X + (size.X - nameSize.X) / 2f, barMin.Y + (barHeight - nameSize.Y) / 2f), 0xFFFFFFFF, name);
 
-    private static string Ellipsize(string text, float width)
-    {
-        if (ImGui.CalcTextSize(text).X <= width)
-            return text;
-        for (var len = text.Length - 1; len > 0; len--)
+        // Little badges for what's linked
+        var badgeRadius = Theme.Scale(10);
+        var badgePos = new Vector2(max.X - badgeRadius - 5, min.Y + badgeRadius + 5);
+        foreach (var (set, icon) in new[]
+                 {
+                     (outfit.ProfileId != null, FontAwesomeIcon.User),
+                     (outfit.DesignId != null, FontAwesomeIcon.Tshirt),
+                     (outfit.CollectionId != null, FontAwesomeIcon.LayerGroup),
+                 })
         {
-            var candidate = text[..len] + "…";
-            if (ImGui.CalcTextSize(candidate).X <= width)
-                return candidate;
+            if (!set)
+                continue;
+            draw.AddCircleFilled(badgePos, badgeRadius, Theme.U32(new Vector4(0.08f, 0.06f, 0.1f, 0.8f)));
+            Theme.DrawIcon(draw, icon, badgePos, Theme.U32(Theme.Accent), 0.7f);
+            badgePos.X -= badgeRadius * 2 + 3;
         }
 
-        return "…";
+        // Hover / selection
+        var selected = outfit.Id == selectedId;
+        if (hovered)
+        {
+            draw.AddRectFilled(min, barMin, Theme.U32(new Vector4(0f, 0f, 0f, 0.25f)), rounding, ImDrawFlags.RoundCornersTop);
+            var center = min + new Vector2(size.X / 2f, (barMin.Y - min.Y) / 2f);
+            draw.AddCircleFilled(center, Theme.Scale(20), Theme.U32(Theme.AccentDark with { W = 0.9f }));
+            Theme.DrawIcon(draw, FontAwesomeIcon.Play, center + new Vector2(2, 0), 0xFFFFFFFF, 1.1f);
+            ImGui.SetTooltip($"{outfit.Name}\n\nDouble-click to apply · Right-click for more");
+        }
+
+        if (selected)
+            draw.AddRect(min, max, Theme.U32(Theme.Accent), rounding, ImDrawFlags.None, 2.5f);
+        else if (hovered)
+            draw.AddRect(min, max, Theme.U32(Theme.AccentSoft), rounding, ImDrawFlags.None, 1.5f);
     }
 
-    /// <summary>Draws the preview picture, fitted into the area while keeping its aspect ratio.</summary>
-    private static bool DrawImageFitted(ImDrawListPtr draw, Outfit outfit, Vector2 min, Vector2 max)
+    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetImage(Outfit outfit)
     {
         var path = ImagePath(outfit);
-        if (path == null)
-            return false;
-
-        var wrap = Plugin.TextureProvider.GetFromFileAbsolute(path).GetWrapOrDefault();
-        if (wrap == null)
-            return false;
-
-        var area = max - min;
-        var scale = Math.Min(area.X / wrap.Width, area.Y / wrap.Height);
-        var size = new Vector2(wrap.Width, wrap.Height) * scale;
-        var p0 = min + (area - size) / 2f;
-        draw.AddImageRounded(wrap.Handle, p0, p0 + size, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 4f);
-        return true;
+        return path == null ? null : Plugin.TextureProvider.GetFromFileAbsolute(path).GetWrapOrDefault();
     }
 
     private static string? ImagePath(Outfit outfit)
@@ -318,9 +386,6 @@ public sealed class MainWindow : Window
         return File.Exists(path) ? path : null;
     }
 
-    private static string Display(string name, Guid? id)
-        => id == null ? "(none)" : name.Length > 0 ? name : id.Value.ToString();
-
     // ---------------------------------------------------------------- Details
 
     private void DrawDetails(Outfit outfit)
@@ -328,31 +393,60 @@ public sealed class MainWindow : Window
         var cfg = Plugin.Config;
         var width = ImGui.GetContentRegionAvail().X;
 
-        // Big preview picture
-        var previewSize = new Vector2(width, Math.Min(width * 4f / 3f, 320f * ImGuiHelpers.GlobalScale));
-        var pos = ImGui.GetCursorScreenPos();
+        // Name
+        ImGui.SetWindowFontScale(1.2f);
+        var name = outfit.Name;
+        ImGui.SetNextItemWidth(-1);
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, Vector4.Zero);
+        if (ImGui.InputText("##name", ref name, 100))
+            outfit.Name = name;
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            cfg.Save();
+        if (ImGui.IsItemHovered() && !ImGui.IsItemActive())
+            ImGui.SetTooltip("Click to rename");
+        ImGui.SetWindowFontScale(1f);
+
+        // Preview
+        var previewSize = new Vector2(width, Math.Min(width * 4f / 3f, Theme.Scale(300)));
+        var min = ImGui.GetCursorScreenPos();
+        var max = min + previewSize;
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(pos, pos + previewSize, ImGui.GetColorU32(ImGuiCol.FrameBg), 4f);
-        if (!DrawImageFitted(draw, outfit, pos, pos + previewSize))
+        draw.AddRectFilled(min, max, Theme.U32(new Vector4(0f, 0f, 0f, 0.25f)), 8f);
+        var wrap = GetImage(outfit);
+        if (wrap != null)
         {
-            const string text = "No photo yet – take one with the camera.";
-            var ts = ImGui.CalcTextSize(text);
-            draw.AddText(pos + (previewSize - ts) / 2f, ImGui.GetColorU32(ImGuiCol.TextDisabled), text);
+            var scale = Math.Min(previewSize.X / wrap.Width, previewSize.Y / wrap.Height);
+            var size = new Vector2(wrap.Width, wrap.Height) * scale;
+            var p0 = min + (previewSize - size) / 2f;
+            draw.AddImageRounded(wrap.Handle, p0, p0 + size, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 8f);
+        }
+        else
+        {
+            Theme.DrawIcon(draw, FontAwesomeIcon.Camera, min + previewSize / 2f - new Vector2(0, Theme.Scale(14)), Theme.U32(Theme.Muted with { W = 0.5f }), 2.4f);
+            const string hint = "No photo yet";
+            var hs = ImGui.CalcTextSize(hint);
+            draw.AddText(min + new Vector2((previewSize.X - hs.X) / 2f, previewSize.Y / 2f + Theme.Scale(16)), Theme.U32(Theme.Muted), hint);
         }
 
-        ImGui.Dummy(previewSize);
-
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Camera, "Take photo"))
+        // Buttons on top of the picture
+        var cursorAfter = new Vector2(ImGui.GetCursorPosX(), ImGui.GetCursorPosY() + previewSize.Y + ImGui.GetStyle().ItemSpacing.Y);
+        var pad = Theme.Scale(8);
+        var photoLabel = wrap == null ? "Take photo" : "New photo";
+        var photoWidth = ImGui.CalcTextSize(photoLabel).X + Theme.Scale(24);
+        ImGui.SetCursorScreenPos(new Vector2(max.X - photoWidth - pad, max.Y - ImGui.GetFrameHeight() - pad));
+        if (Theme.AccentButton(photoLabel, new Vector2(photoWidth, ImGui.GetFrameHeight())))
             plugin.Camera.Begin(outfit);
+
         if (ImagePath(outfit) is { } imagePath)
         {
-            ImGui.SameLine();
-            if (ImGuiComponents.IconButton(FontAwesomeIcon.FolderOpen))
+            ImGui.SetCursorScreenPos(new Vector2(min.X + pad, max.Y - ImGui.GetFrameHeight() - pad));
+            if (ImGuiComponents.IconButton("##openphoto", FontAwesomeIcon.FolderOpen))
                 OpenInExplorer(imagePath);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Show photo in folder");
             ImGui.SameLine();
-            if (ImGuiComponents.IconButton(FontAwesomeIcon.Trash) && ImGui.GetIO().KeyCtrl)
+            if (ImGuiComponents.IconButton("##deletephoto", FontAwesomeIcon.Trash) && ImGui.GetIO().KeyCtrl)
             {
                 CameraService.DeleteImageFile(outfit.ImageFile);
                 outfit.ImageFile = null;
@@ -363,21 +457,13 @@ public sealed class MainWindow : Window
                 ImGui.SetTooltip("Remove photo (hold Ctrl and click)");
         }
 
+        ImGui.SetCursorPos(cursorAfter);
         ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
 
-        var labelWidth = 90f * ImGuiHelpers.GlobalScale;
+        // Fields
+        var labelWidth = Theme.Scale(112);
 
-        Label("Name", labelWidth);
-        var name = outfit.Name;
-        ImGui.SetNextItemWidth(-1);
-        if (ImGui.InputText("##name", ref name, 100))
-            outfit.Name = name;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            cfg.Save();
-
-        Label("Category", labelWidth);
+        FieldLabel(FontAwesomeIcon.Tag, "Category", labelWidth);
         var category = outfit.Category;
         ImGui.SetNextItemWidth(-1);
         if (ImGui.InputTextWithHint("##category", "optional, e.g. Casual", ref category, 60))
@@ -385,110 +471,18 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemDeactivatedAfterEdit())
             cfg.Save();
 
-        Label("Collection", labelWidth);
-        DrawCollectionCombo(outfit);
-
-        Label("Design", labelWidth);
-        DrawDesignCombo(outfit);
-
-        ImGui.TextUnformatted("Notes");
-        var notes = outfit.Notes;
-        if (ImGui.InputTextMultiline("##notes", ref notes, 1000, new Vector2(-1, 60 * ImGuiHelpers.GlobalScale)))
-            outfit.Notes = notes;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            cfg.Save();
-
-        ImGui.Spacing();
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.2f, 0.5f, 0.25f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.25f, 0.6f, 0.3f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.15f, 0.4f, 0.2f, 1f));
-        if (ImGui.Button("Apply outfit", new Vector2(-1, 36 * ImGuiHelpers.GlobalScale)))
-            ApplyOutfit(outfit);
-        ImGui.PopStyleColor(3);
-
-        ImGui.Spacing();
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Copy, "Duplicate"))
-        {
-            var copy = new Outfit
+        FieldLabel(FontAwesomeIcon.LayerGroup, "Collection", labelWidth);
+        var takeCurrentWidth = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X;
+        DrawPicker("collection", outfit.CollectionId, outfit.CollectionName, -takeCurrentWidth,
+            plugin.Penumbra.Available, "Penumbra",
+            () => collections = plugin.Penumbra.GetCollections(), () => collections,
+            (id, n) =>
             {
-                Name = outfit.Name + " (copy)",
-                Category = outfit.Category,
-                Notes = outfit.Notes,
-                CollectionId = outfit.CollectionId,
-                CollectionName = outfit.CollectionName,
-                DesignId = outfit.DesignId,
-                DesignName = outfit.DesignName,
-            };
-            cfg.Outfits.Insert(cfg.Outfits.IndexOf(outfit) + 1, copy);
-            cfg.Save();
-            selectedId = copy.Id;
-        }
-
+                outfit.CollectionId = id;
+                outfit.CollectionName = n;
+            });
         ImGui.SameLine();
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Trash, "Delete") && ImGui.GetIO().KeyCtrl)
-        {
-            CameraService.DeleteImageFile(outfit.ImageFile);
-            cfg.Outfits.Remove(outfit);
-            cfg.Save();
-            selectedId = null;
-        }
-
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Hold Ctrl and click to delete this outfit.");
-    }
-
-    private static void Label(string text, float width)
-    {
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(text);
-        ImGui.SameLine(width);
-    }
-
-    private void DrawCollectionCombo(Outfit outfit)
-    {
-        var cfg = Plugin.Config;
-        ImGui.SetNextItemWidth(-1 - (ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X));
-        var preview = Display(outfit.CollectionName, outfit.CollectionId);
-        if (ImGui.BeginCombo("##collection", preview, ImGuiComboFlags.HeightLarge))
-        {
-            if (ImGui.IsWindowAppearing())
-            {
-                collectionFilter = string.Empty;
-                if (plugin.Penumbra.Available)
-                    collections = plugin.Penumbra.GetCollections();
-                ImGui.SetKeyboardFocusHere();
-            }
-
-            ImGui.SetNextItemWidth(-1);
-            ImGui.InputTextWithHint("##cfilter", "Search …", ref collectionFilter, 100);
-
-            if (ImGui.Selectable("(none)", outfit.CollectionId == null))
-            {
-                outfit.CollectionId = null;
-                outfit.CollectionName = string.Empty;
-                cfg.Save();
-            }
-
-            if (!plugin.Penumbra.Available)
-                ImGui.TextColored(Red, "Penumbra is not loaded.");
-
-            foreach (var (id, name) in collections.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
-            {
-                if (collectionFilter.Length > 0 && !name.Contains(collectionFilter, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (ImGui.Selectable($"{name}##{id}", outfit.CollectionId == id))
-                {
-                    outfit.CollectionId = id;
-                    outfit.CollectionName = name;
-                    cfg.Save();
-                }
-            }
-
-            ImGui.EndCombo();
-        }
-
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButton("##takecurrent", FontAwesomeIcon.Download))
+        if (ImGuiComponents.IconButton("##takecurrent", FontAwesomeIcon.Crosshairs))
         {
             var current = plugin.Penumbra.GetCurrentCollection();
             if (current is { } c && c.Id != Guid.Empty)
@@ -504,51 +498,128 @@ public sealed class MainWindow : Window
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Use the collection that's currently active on your character.");
+            ImGui.SetTooltip("Use the collection that's currently active on your character");
+
+        FieldLabel(FontAwesomeIcon.Tshirt, "Design", labelWidth);
+        DrawPicker("design", outfit.DesignId, outfit.DesignName, -1,
+            plugin.Glamourer.Available, "Glamourer",
+            () => designs = plugin.Glamourer.GetDesigns(), () => designs,
+            (id, n) =>
+            {
+                outfit.DesignId = id;
+                outfit.DesignName = n;
+            });
+
+        FieldLabel(FontAwesomeIcon.User, "Customize+", labelWidth);
+        DrawPicker("profile", outfit.ProfileId, outfit.ProfileName, -1,
+            plugin.CustomizePlus.Available, "Customize+",
+            () => profiles = plugin.CustomizePlus.GetProfiles().ToDictionary(p => p.Id, p => p.Name), () => profiles,
+            (id, n) =>
+            {
+                outfit.ProfileId = id;
+                outfit.ProfileName = n;
+            });
+
+        FieldLabel(FontAwesomeIcon.StickyNote, "Notes", labelWidth);
+        var notes = outfit.Notes;
+        if (ImGui.InputTextMultiline("##notes", ref notes, 1000, new Vector2(-1, Theme.Scale(48))))
+            outfit.Notes = notes;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            cfg.Save();
+
+        ImGui.Spacing();
+        if (Theme.AccentButton("Apply outfit", new Vector2(-1, Theme.Scale(40))))
+            ApplyOutfit(outfit);
+
+        ImGui.Spacing();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Copy, "Duplicate"))
+            Duplicate(outfit);
+        ImGui.SameLine();
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Bad with { W = 0.5f });
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Trash, "Delete") && ImGui.GetIO().KeyCtrl)
+        {
+            CameraService.DeleteImageFile(outfit.ImageFile);
+            cfg.Outfits.Remove(outfit);
+            cfg.Save();
+            selectedId = null;
+        }
+
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Hold Ctrl and click to delete this outfit");
     }
 
-    private void DrawDesignCombo(Outfit outfit)
+    private static void FieldLabel(FontAwesomeIcon icon, string text, float width)
+    {
+        ImGui.AlignTextToFramePadding();
+        Theme.Icon(icon, Theme.Accent);
+        ImGui.SameLine(Theme.Scale(30));
+        ImGui.TextUnformatted(text);
+        ImGui.SameLine(width);
+    }
+
+    /// <summary>Searchable dropdown for collections, designs and profiles.</summary>
+    private void DrawPicker(
+        string id, Guid? currentId, string currentName, float width, bool available, string pluginName,
+        Action refresh, Func<Dictionary<Guid, string>> items, Action<Guid?, string> set)
+    {
+        var preview = currentId == null ? "(none)" : currentName.Length > 0 ? currentName : currentId.Value.ToString();
+        ImGui.SetNextItemWidth(width);
+        if (!ImGui.BeginCombo($"##{id}", preview, ImGuiComboFlags.HeightLarge))
+            return;
+
+        if (ImGui.IsWindowAppearing())
+        {
+            comboFilter = string.Empty;
+            if (available)
+                refresh();
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##filter", "Search …", ref comboFilter, 100);
+
+        if (ImGui.Selectable("(none)", currentId == null))
+        {
+            set(null, string.Empty);
+            Plugin.Config.Save();
+        }
+
+        if (!available)
+            ImGui.TextColored(Theme.Bad, $"{pluginName} is not loaded.");
+
+        foreach (var (key, name) in items().OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+        {
+            if (comboFilter.Length > 0 && !name.Contains(comboFilter, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (ImGui.Selectable($"{name}##{key}", currentId == key))
+            {
+                set(key, name);
+                Plugin.Config.Save();
+            }
+        }
+
+        ImGui.EndCombo();
+    }
+
+    private void Duplicate(Outfit outfit)
     {
         var cfg = Plugin.Config;
-        ImGui.SetNextItemWidth(-1);
-        var preview = Display(outfit.DesignName, outfit.DesignId);
-        if (ImGui.BeginCombo("##design", preview, ImGuiComboFlags.HeightLarge))
+        var copy = new Outfit
         {
-            if (ImGui.IsWindowAppearing())
-            {
-                designFilter = string.Empty;
-                if (plugin.Glamourer.Available)
-                    designs = plugin.Glamourer.GetDesigns();
-                ImGui.SetKeyboardFocusHere();
-            }
-
-            ImGui.SetNextItemWidth(-1);
-            ImGui.InputTextWithHint("##dfilter", "Search …", ref designFilter, 100);
-
-            if (ImGui.Selectable("(none)", outfit.DesignId == null))
-            {
-                outfit.DesignId = null;
-                outfit.DesignName = string.Empty;
-                cfg.Save();
-            }
-
-            if (!plugin.Glamourer.Available)
-                ImGui.TextColored(Red, "Glamourer is not loaded.");
-
-            foreach (var (id, name) in designs.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
-            {
-                if (designFilter.Length > 0 && !name.Contains(designFilter, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (ImGui.Selectable($"{name}##{id}", outfit.DesignId == id))
-                {
-                    outfit.DesignId = id;
-                    outfit.DesignName = name;
-                    cfg.Save();
-                }
-            }
-
-            ImGui.EndCombo();
-        }
+            Name = outfit.Name + " (copy)",
+            Category = outfit.Category,
+            Notes = outfit.Notes,
+            CollectionId = outfit.CollectionId,
+            CollectionName = outfit.CollectionName,
+            DesignId = outfit.DesignId,
+            DesignName = outfit.DesignName,
+            ProfileId = outfit.ProfileId,
+            ProfileName = outfit.ProfileName,
+        };
+        cfg.Outfits.Insert(cfg.Outfits.IndexOf(outfit) + 1, copy);
+        cfg.Save();
+        selectedId = copy.Id;
     }
 
     private void ApplyOutfit(Outfit outfit)
@@ -573,13 +644,21 @@ public sealed class MainWindow : Window
 
     // ---------------------------------------------------------------- Settings
 
-    private void DrawSettingsTab()
+    private void DrawSettings()
     {
         var cfg = Plugin.Config;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
+        if (!ImGui.BeginChild("##settings", Vector2.Zero, false, ImGuiWindowFlags.AlwaysUseWindowPadding))
+        {
+            ImGui.EndChild();
+            ImGui.PopStyleVar();
+            return;
+        }
 
-        ImGui.TextUnformatted("Set the Penumbra collection for:");
+        Theme.SectionTitle(FontAwesomeIcon.LayerGroup, "Penumbra");
+        ImGui.TextUnformatted("Where should the collection go when you apply an outfit?");
         var target = (int)cfg.CollectionTarget;
-        if (ImGui.RadioButton("Automatic (recommended) – makes sure it actually lands on your character", ref target, (int)CollectionTarget.Automatic)
+        if (ImGui.RadioButton("Automatic (recommended) – makes sure it really lands on your character", ref target, (int)CollectionTarget.Automatic)
             | ImGui.RadioButton("\"Your Character\" only", ref target, (int)CollectionTarget.YourCharacter)
             | ImGui.RadioButton("Only the character you're logged in with right now (individual assignment)", ref target, (int)CollectionTarget.CurrentCharacterOnly))
         {
@@ -587,7 +666,7 @@ public sealed class MainWindow : Window
             cfg.Save();
         }
 
-        ImGui.TextColored(Grey, "Automatic uses your character's own assignment in Penumbra if it has one,\notherwise \"Your Character\".");
+        ImGui.TextColored(Theme.Muted, "Automatic uses your character's own assignment in Penumbra if it has one, otherwise \"Your Character\".");
 
         var selectInWindow = cfg.SelectInPenumbraWindow;
         if (ImGui.Checkbox("Also select the collection in Penumbra's window", ref selectInWindow))
@@ -596,7 +675,6 @@ public sealed class MainWindow : Window
             cfg.Save();
         }
 
-        ImGui.Spacing();
         var redraw = cfg.RedrawAfterCollectionChange;
         if (ImGui.Checkbox("Redraw character after switching collections", ref redraw))
         {
@@ -604,17 +682,15 @@ public sealed class MainWindow : Window
             cfg.Save();
         }
 
-        var close = cfg.CloseWindowAfterApply;
-        if (ImGui.Checkbox("Close window after applying", ref close))
-        {
-            cfg.CloseWindowAfterApply = close;
-            cfg.Save();
-        }
+        ImGui.Spacing();
+        ImGui.Spacing();
+        Theme.SectionTitle(FontAwesomeIcon.User, "Customize+");
+        ImGui.TextWrapped("When an outfit has a Customize+ profile, that profile gets turned on and the profiles of your other outfits get turned off. "
+                          + "If the profile isn't assigned to your character yet, your character is added to it.");
 
         ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextUnformatted("Camera");
-
+        ImGui.Spacing();
+        Theme.SectionTitle(FontAwesomeIcon.Camera, "Camera");
         var hideUi = cfg.HideGameUiForPhoto;
         if (ImGui.Checkbox("Automatically hide the game UI for photos", ref hideUi))
         {
@@ -622,32 +698,13 @@ public sealed class MainWindow : Window
             cfg.Save();
         }
 
-        var countdown = cfg.PhotoCountdownSeconds;
-        ImGui.SetNextItemWidth(200);
-        if (ImGui.SliderInt("Countdown (seconds)", ref countdown, 0, 10))
-            cfg.PhotoCountdownSeconds = countdown;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            cfg.Save();
-
         var maxSize = cfg.PhotoMaxSize;
-        ImGui.SetNextItemWidth(200);
+        ImGui.SetNextItemWidth(Theme.Scale(220));
         if (ImGui.SliderInt("Max picture size (pixels)", ref maxSize, 256, 2048))
             cfg.PhotoMaxSize = maxSize;
         if (ImGui.IsItemDeactivatedAfterEdit())
             cfg.Save();
 
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextUnformatted("View");
-        var thumb = cfg.ThumbnailSize;
-        ImGui.SetNextItemWidth(200);
-        if (ImGui.SliderFloat("Thumbnail size", ref thumb, 60f, 220f, "%.0f"))
-            cfg.ThumbnailSize = thumb;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            cfg.Save();
-
-        ImGui.Spacing();
-        ImGui.Separator();
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.FolderOpen, "Open photo folder"))
         {
             try
@@ -661,6 +718,28 @@ public sealed class MainWindow : Window
         }
 
         ImGui.Spacing();
-        ImGui.TextColored(Grey, "Commands: /glamfastic (or /gf) opens the window.\n/glamfastic <name> applies an outfit right away – handy for macros.");
+        ImGui.Spacing();
+        Theme.SectionTitle(FontAwesomeIcon.Palette, "Look");
+        var thumb = cfg.ThumbnailSize;
+        ImGui.SetNextItemWidth(Theme.Scale(220));
+        if (ImGui.SliderFloat("Card size", ref thumb, 80f, 240f, "%.0f"))
+            cfg.ThumbnailSize = thumb;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            cfg.Save();
+
+        var close = cfg.CloseWindowAfterApply;
+        if (ImGui.Checkbox("Close window after applying an outfit", ref close))
+        {
+            cfg.CloseWindowAfterApply = close;
+            cfg.Save();
+        }
+
+        ImGui.Spacing();
+        ImGui.Spacing();
+        Theme.SectionTitle(FontAwesomeIcon.Terminal, "Commands");
+        ImGui.TextColored(Theme.Muted, "/gf or /glamfastic opens this window.\n/gf <name> applies an outfit right away, handy for macros.");
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
     }
 }

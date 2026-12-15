@@ -32,12 +32,14 @@ public sealed class Plugin : IDalamudPlugin
 
     public PenumbraIpc Penumbra { get; }
     public GlamourerIpc Glamourer { get; }
+    public CustomizePlusIpc CustomizePlus { get; }
     public OutfitService Outfits { get; }
     public CameraService Camera { get; }
 
     public readonly WindowSystem WindowSystem = new("Glamfastic");
     public MainWindow MainWindow { get; }
     public CameraWindow CameraWindow { get; }
+    public FrameWindow FrameWindow { get; }
 
     public static string PhotoDirectory
     {
@@ -63,12 +65,15 @@ public sealed class Plugin : IDalamudPlugin
 
         Penumbra = new PenumbraIpc(PluginInterface);
         Glamourer = new GlamourerIpc(PluginInterface);
+        CustomizePlus = new CustomizePlusIpc(PluginInterface);
         Outfits = new OutfitService(this);
         Camera = new CameraService(this);
 
         MainWindow = new MainWindow(this);
         CameraWindow = new CameraWindow(this);
+        FrameWindow = new FrameWindow(this);
         WindowSystem.AddWindow(MainWindow);
+        WindowSystem.AddWindow(FrameWindow);
         WindowSystem.AddWindow(CameraWindow);
 
         var help = new CommandInfo(OnCommand)

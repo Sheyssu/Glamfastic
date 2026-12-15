@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Glamfastic;
 
@@ -19,8 +20,8 @@ public sealed class OutfitService
         if (Plugin.ObjectTable.LocalPlayer == null)
             return new ApplyResult(false, "You're not logged in with a character.");
 
-        if (outfit.CollectionId == null && outfit.DesignId == null)
-            return new ApplyResult(false, $"\"{outfit.Name}\" has neither a collection nor a design set.");
+        if (outfit.CollectionId == null && outfit.DesignId == null && outfit.ProfileId == null)
+            return new ApplyResult(false, $"\"{outfit.Name}\" doesn't have a collection, design or Customize+ profile set.");
 
         var errors = new List<string>();
         var done = new List<string>();
@@ -68,6 +69,27 @@ public sealed class OutfitService
                     if (Plugin.ClientState.IsGPosing && Plugin.ObjectTable[GPoseActorIndex] != null)
                         plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex);
                 }
+            }
+        }
+
+        if (outfit.ProfileId is { } profileId)
+        {
+            if (!plugin.CustomizePlus.Available)
+            {
+                errors.Add("Customize+ is not loaded.");
+            }
+            else
+            {
+                var player = Plugin.ObjectTable.LocalPlayer!;
+                var otherProfiles = Plugin.Config.Outfits
+                    .Where(o => o.ProfileId != null && o.ProfileId != profileId)
+                    .Select(o => o.ProfileId!.Value);
+                var error = plugin.CustomizePlus.ApplyProfile(
+                    profileId, otherProfiles, player.Name.TextValue, (ushort)player.HomeWorld.RowId);
+                if (error != null)
+                    errors.Add(error);
+                else
+                    done.Add($"Customize+ \"{outfit.ProfileName}\"");
             }
         }
 

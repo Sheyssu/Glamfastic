@@ -1,16 +1,17 @@
 # Glamfastic
 
-I got tired of switching my collection in Penumbra and then digging for the matching design in Glamourer every single time. So now there's Glamfastic.
+I got tired of switching my collection in Penumbra, digging for the matching design in Glamourer and then fixing Customize+ every single time. So now there's Glamfastic.
 
 You set up outfits, and every outfit remembers:
 
 - which **Penumbra collection** should be on
 - which **Glamourer design** goes with it
+- which **Customize+ profile** goes with it (optional)
 - a **photo**, so you can see right away which outfit it is
 
-One click and both are on your character. Doesn't matter which character you're logged in with.
+One click and all of it is on your character. Doesn't matter which character you're logged in with.
 
-You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https://github.com/Ottermandias/Glamourer).
+You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https://github.com/Ottermandias/Glamourer). [Customize+](https://github.com/Aether-Tools/CustomizePlus) is optional.
 
 ## Install
 
@@ -28,8 +29,8 @@ Updates come through Dalamud like any other plugin.
 ## How it works
 
 - `/gf` (or `/glamfastic`) opens the window
-- Click **New outfit**, give it a name, pick a collection and a design
-- The little arrow next to the collection just grabs whatever is active on you right now
+- Click **New outfit**, give it a name, pick a collection, a design and if you want a Customize+ profile
+- The little crosshair next to the collection just grabs whatever is active on you right now
 - Double-click the picture or hit **Apply outfit**, done
 - `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress`. Works in macros too
 - Right-click an outfit for a small menu
@@ -37,13 +38,15 @@ Updates come through Dalamud like any other plugin.
 
 ### Photos
 
-Click **Take photo** and a frame shows up. Move the camera with your mouse until it looks the way you want and hit **Take photo**. After the countdown the game UI hides for a moment and the picture gets saved. Plugin windows are never in the shot.
+Click **Take photo** and a box shows up on your screen. Drag it around with your mouse, pull the edges or corners to make it bigger or smaller, or use the mouse wheel on it. Outside the box you can still move the game camera like normal. When it looks right, hit **Take photo** (or double-click the box). The game UI hides for a moment and exactly what's in the box gets saved. Plugin windows are never in the shot.
 
 The pictures are saved as PNGs in the plugin folder, you can find it under Settings → **Open photo folder**.
 
 ## Good to know
 
 When you apply an outfit, the collection also gets selected in Penumbra's own window, and Glamfastic makes sure it really ends up on your character. If your character has its own assignment in Penumbra, that one gets changed, otherwise **Your Character** is used. Works for every character you log in with. You can change this in the settings if you want.
+
+If an outfit has a Customize+ profile, that profile gets turned on and the profiles of your other outfits get turned off, so switching outfits switches profiles too. If the profile isn't set up for your character yet, your character gets added to it.
 
 ## Building it yourself
 

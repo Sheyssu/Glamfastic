@@ -4,7 +4,7 @@ using Dalamud.Configuration;
 
 namespace Glamfastic;
 
-/// <summary>A saved outfit: Penumbra collection + Glamourer design + preview picture.</summary>
+/// <summary>A saved outfit: Penumbra collection + Glamourer design + Customize+ profile + preview picture.</summary>
 [Serializable]
 public sealed class Outfit
 {
@@ -18,6 +18,9 @@ public sealed class Outfit
 
     public Guid? DesignId { get; set; }
     public string DesignName { get; set; } = string.Empty;
+
+    public Guid? ProfileId { get; set; }
+    public string ProfileName { get; set; } = string.Empty;
 
     /// <summary>File name of the preview picture inside the plugin's photo folder.</summary>
     public string? ImageFile { get; set; }
@@ -62,9 +65,14 @@ public sealed class Configuration : IPluginConfiguration
     public bool CloseWindowAfterApply { get; set; } = false;
 
     public bool HideGameUiForPhoto { get; set; } = true;
-    public int PhotoCountdownSeconds { get; set; } = 3;
     public PhotoFormat PhotoFormat { get; set; } = PhotoFormat.Portrait;
-    public float PhotoFrameSize { get; set; } = 0.75f;
+    public bool PhotoLockAspect { get; set; } = true;
+
+    // Photo box position and size, relative to the screen (0..1).
+    public float PhotoFrameX { get; set; } = 0.359375f;
+    public float PhotoFrameY { get; set; } = 0.125f;
+    public float PhotoFrameW { get; set; } = 0.28125f;
+    public float PhotoFrameH { get; set; } = 0.75f;
     public int PhotoMaxSize { get; set; } = 1024;
 
     public float ThumbnailSize { get; set; } = 110f;

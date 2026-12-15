@@ -11,74 +11,112 @@ namespace Glamfastic.Camera;
 
 /// <summary>
 /// Takes a preview picture of the game.
-/// Flow: show frame → countdown → briefly hide the game UI → grab the frame before plugin windows
-/// are drawn (official Dalamud API) → crop, scale down, save as PNG.
+/// Flow: show a box you can move and resize → briefly hide the game UI → grab the frame before plugin
+/// windows are drawn (official Dalamud API) → crop to the box, scale down, save as PNG.
 /// </summary>
 public sealed class CameraService : IDisposable
 {
     // WIC container GUID for PNG (GUID_ContainerFormatPng).
     private static readonly Guid PngContainerGuid = new("1b7cfaf4-713f-473c-bbcd-6137425faeaf");
 
+    public const float MinFramePixels = 60f;
+
     public enum CameraState
     {
         Idle,
         Framing,
-        Countdown,
         Capturing,
     }
 
     private readonly Plugin plugin;
     private CancellationTokenSource? cts;
     private bool weHidGameUi;
+    private static Vector2 lastScreenSize = new(1920, 1080);
 
     public CameraState State { get; private set; } = CameraState.Idle;
     public Outfit? Target { get; private set; }
-    public double CountdownRemaining { get; private set; }
-    public string? LastError { get; private set; }
 
-    /// <summary>Set by the camera window every frame (ImGui ID of the main viewport).</summary>
+    /// <summary>Set by the frame window every frame (ImGui ID of the main viewport).</summary>
     public uint MainViewportId { get; set; }
 
     public CameraService(Plugin plugin) => this.plugin = plugin;
 
     public bool IsActive => State != CameraState.Idle;
 
-    /// <summary>Calculates the capture frame in pixels (top left, size) for the given screen size.</summary>
+    /// <summary>Updated by the frame window with the current screen size.</summary>
+    public static void UpdateScreenSize(Vector2 size)
+    {
+        if (size.X > 0 && size.Y > 0)
+            lastScreenSize = size;
+    }
+
+    /// <summary>The photo box in pixels (top left, size) for the given screen size.</summary>
     public static (Vector2 Min, Vector2 Size) GetFrame(Vector2 screen)
     {
         var cfg = Plugin.Config;
-        if (cfg.PhotoFormat == PhotoFormat.FullScreen)
-            return (Vector2.Zero, screen);
+        var min = new Vector2(cfg.PhotoFrameX, cfg.PhotoFrameY) * screen;
+        var size = new Vector2(cfg.PhotoFrameW, cfg.PhotoFrameH) * screen;
+        return Clamp(min, size, screen);
+    }
 
-        var aspect = cfg.PhotoFormat switch
+    /// <summary>Stores a new photo box (in pixels), kept inside the screen.</summary>
+    public static void SetFrame(Vector2 min, Vector2 size, Vector2 screen)
+    {
+        (min, size) = Clamp(min, size, screen);
+        var cfg = Plugin.Config;
+        cfg.PhotoFrameX = min.X / screen.X;
+        cfg.PhotoFrameY = min.Y / screen.Y;
+        cfg.PhotoFrameW = size.X / screen.X;
+        cfg.PhotoFrameH = size.Y / screen.Y;
+    }
+
+    private static (Vector2 Min, Vector2 Size) Clamp(Vector2 min, Vector2 size, Vector2 screen)
+    {
+        size = Vector2.Clamp(size, new Vector2(MinFramePixels), screen);
+        min = Vector2.Clamp(min, Vector2.Zero, screen - size);
+        return (min, size);
+    }
+
+    /// <summary>Puts a centered box with the format's aspect ratio on screen.</summary>
+    public static void ApplyFormat(PhotoFormat format, Vector2 screen)
+    {
+        Plugin.Config.PhotoFormat = format;
+        if (format == PhotoFormat.FullScreen)
         {
-            PhotoFormat.Portrait => 3f / 4f,
-            PhotoFormat.Square => 1f,
-            PhotoFormat.Landscape => 16f / 9f,
-            _ => 1f,
-        };
-        var scale = Math.Clamp(cfg.PhotoFrameSize, 0.2f, 1f);
-        var height = screen.Y * scale;
+            SetFrame(Vector2.Zero, screen, screen);
+            return;
+        }
+
+        var aspect = AspectOf(format);
+        var height = screen.Y * 0.75f;
         var width = height * aspect;
-        if (width > screen.X * scale)
+        if (width > screen.X * 0.9f)
         {
-            width = screen.X * scale;
+            width = screen.X * 0.9f;
             height = width / aspect;
         }
 
         var size = new Vector2(width, height);
-        return ((screen - size) / 2f, size);
+        SetFrame((screen - size) / 2f, size, screen);
     }
+
+    public static float AspectOf(PhotoFormat format) => format switch
+    {
+        PhotoFormat.Portrait => 3f / 4f,
+        PhotoFormat.Square => 1f,
+        PhotoFormat.Landscape => 16f / 9f,
+        _ => lastScreenSize.X / lastScreenSize.Y,
+    };
 
     public void Begin(Outfit outfit)
     {
         Cancel();
         Target = outfit;
-        LastError = null;
         State = CameraState.Framing;
-        // Keep the frame visible when you hide the game UI yourself.
+        // Keep the box visible when you hide the game UI yourself.
         Plugin.PluginInterface.UiBuilder.DisableUserUiHide = true;
         plugin.MainWindow.IsOpen = false;
+        plugin.FrameWindow.IsOpen = true;
         plugin.CameraWindow.IsOpen = true;
     }
 
@@ -86,6 +124,8 @@ public sealed class CameraService : IDisposable
     {
         if (State != CameraState.Framing || Target == null)
             return;
+        State = CameraState.Capturing;
+        Plugin.Config.Save();
         cts = new CancellationTokenSource();
         var token = cts.Token;
         var outfit = Target;
@@ -96,8 +136,11 @@ public sealed class CameraService : IDisposable
     {
         cts?.Cancel();
         cts = null;
-        if (State is CameraState.Framing or CameraState.Countdown)
-            Finish(reopenMain: Target != null);
+        if (State == CameraState.Framing)
+        {
+            Plugin.Config.Save();
+            Finish(reopenMain: true);
+        }
     }
 
     private void Finish(bool reopenMain)
@@ -106,6 +149,7 @@ public sealed class CameraService : IDisposable
         Target = null;
         Plugin.PluginInterface.UiBuilder.DisableUserUiHide = false;
         plugin.CameraWindow.IsOpen = false;
+        plugin.FrameWindow.IsOpen = false;
         if (reopenMain)
             plugin.MainWindow.IsOpen = true;
     }
@@ -114,22 +158,21 @@ public sealed class CameraService : IDisposable
     {
         try
         {
-            State = CameraState.Countdown;
-            var end = DateTime.UtcNow.AddSeconds(Math.Clamp(Plugin.Config.PhotoCountdownSeconds, 0, 30));
-            while (DateTime.UtcNow < end)
-            {
-                CountdownRemaining = (end - DateTime.UtcNow).TotalSeconds;
-                await Task.Delay(50, token);
-            }
-
-            CountdownRemaining = 0;
-            State = CameraState.Capturing;
-
             if (Plugin.Config.HideGameUiForPhoto)
             {
                 await Plugin.Framework.RunOnFrameworkThread(HideGameUi);
-                // Wait a few frames until the game has drawn without UI.
-                await Plugin.Framework.DelayTicks(4, token);
+
+                // Wait until the game reports the UI as hidden …
+                var deadline = DateTime.UtcNow.AddSeconds(2);
+                while (DateTime.UtcNow < deadline && !await Plugin.Framework.RunOnFrameworkThread(IsGameUiHidden))
+                    await Plugin.Framework.DelayTicks(1, token);
+
+                // … then give its fade-out animation time to finish before grabbing the picture.
+                await Task.Delay(400, token);
+                await Plugin.Framework.DelayTicks(3, token);
+
+                if (!await Plugin.Framework.RunOnFrameworkThread(IsGameUiHidden))
+                    Plugin.Log.Warning("Glamfastic: game UI still reports as visible before the photo.");
             }
 
             var path = await CaptureAsync(outfit, token);
@@ -142,8 +185,7 @@ public sealed class CameraService : IDisposable
         catch (Exception ex)
         {
             Plugin.Log.Error(ex, "Glamfastic: could not take photo.");
-            LastError = "Couldn't take the photo: " + ex.Message;
-            Plugin.ChatGui.PrintError("[Glamfastic] " + LastError);
+            Plugin.ChatGui.PrintError("[Glamfastic] Couldn't take the photo: " + ex.Message);
         }
         finally
         {
@@ -158,7 +200,7 @@ public sealed class CameraService : IDisposable
 
     private async Task<string> CaptureAsync(Outfit outfit, CancellationToken token)
     {
-        var screen = ImGuiScreenSize;
+        var screen = lastScreenSize;
         var (min, size) = GetFrame(screen);
         var args = new ImGuiViewportTextureArgs
         {
@@ -198,17 +240,6 @@ public sealed class CameraService : IDisposable
         return path;
     }
 
-    private static Vector2 ImGuiScreenSize => lastScreenSize;
-
-    private static Vector2 lastScreenSize = new(1920, 1080);
-
-    /// <summary>Updated by the camera window with the current screen size.</summary>
-    public static void UpdateScreenSize(Vector2 size)
-    {
-        if (size.X > 0 && size.Y > 0)
-            lastScreenSize = size;
-    }
-
     private static void SetImage(Outfit outfit, string path)
     {
         var old = outfit.ImageFile;
@@ -234,14 +265,18 @@ public sealed class CameraService : IDisposable
         }
     }
 
+    private static unsafe bool IsGameUiHidden()
+    {
+        var module = RaptureAtkModule.Instance();
+        return module == null || !module->IsUiVisible;
+    }
+
     private unsafe void HideGameUi()
     {
-        if (Plugin.GameGui.GameUiHidden)
-            return;
         var module = RaptureAtkModule.Instance();
-        if (module == null)
+        if (module == null || !module->IsUiVisible)
             return;
-        module->SetUiVisibility(false);
+        module->IsUiVisible = false;
         weHidGameUi = true;
     }
 
@@ -252,7 +287,7 @@ public sealed class CameraService : IDisposable
         weHidGameUi = false;
         var module = RaptureAtkModule.Instance();
         if (module != null)
-            module->SetUiVisibility(true);
+            module->IsUiVisible = true;
     }
 
     public void Dispose()
