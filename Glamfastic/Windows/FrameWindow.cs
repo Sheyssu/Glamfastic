@@ -142,11 +142,14 @@ public sealed class FrameWindow : Window
 
         var size = max - min;
         var cfg = Plugin.Config;
-        if (cfg.PhotoLockAspect)
+        var horizontalEdge = edge.HasFlag(Edge.Left) || edge.HasFlag(Edge.Right);
+        var verticalEdge = edge.HasFlag(Edge.Top) || edge.HasFlag(Edge.Bottom);
+        var isCorner = horizontalEdge && verticalEdge;
+
+        // Single edges always move on their own. Corners keep the ratio if that's switched on or Shift is held.
+        if (isCorner && (cfg.PhotoLockAspect || ImGui.GetIO().KeyShift))
         {
-            var aspect = cfg.PhotoFormat is PhotoFormat.Portrait or PhotoFormat.Square or PhotoFormat.Landscape
-                ? CameraService.AspectOf(cfg.PhotoFormat)
-                : dragStartSize.X / dragStartSize.Y;
+            var aspect = dragStartSize.X / dragStartSize.Y;
             var horizontal = edge.HasFlag(Edge.Left) || edge.HasFlag(Edge.Right);
             var vertical = edge.HasFlag(Edge.Top) || edge.HasFlag(Edge.Bottom);
 

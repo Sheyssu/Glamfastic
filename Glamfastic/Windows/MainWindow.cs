@@ -22,6 +22,7 @@ public sealed class MainWindow : Window
     private Dictionary<Guid, string> collections = new();
     private Dictionary<Guid, string> designs = new();
     private Dictionary<Guid, string> profiles = new();
+    private Dictionary<Guid, string> moodles = new();
     private string statusMessage = string.Empty;
     private bool statusIsError;
     private DateTime statusTime;
@@ -55,6 +56,8 @@ public sealed class MainWindow : Window
             designs = plugin.Glamourer.GetDesigns();
         if (plugin.CustomizePlus.Available)
             profiles = plugin.CustomizePlus.GetProfiles().ToDictionary(p => p.Id, p => p.Name);
+        if (plugin.Moodles.Available)
+            moodles = LoadMoodles();
 
         // Update names in case they were renamed in the other plugins.
         var changed = false;
@@ -82,6 +85,11 @@ public sealed class MainWindow : Window
         if (changed)
             Plugin.Config.Save();
     }
+
+    private Dictionary<Guid, string> LoadMoodles()
+        => plugin.Moodles.GetEntries()
+            .GroupBy(e => e.Id)
+            .ToDictionary(g => g.Key, g => (g.First().IsPreset ? "Preset: " : "Moodle: ") + g.First().Name);
 
     private void SetStatus(string message, bool error)
     {
@@ -116,6 +124,8 @@ public sealed class MainWindow : Window
         Theme.StatusPill("Glamourer", plugin.Glamourer.Available);
         ImGui.SameLine(0, 6);
         Theme.StatusPill("Customize+", plugin.CustomizePlus.Available);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(ExtrasTooltip());
 
         // Right side: search, reload, settings, new outfit.
         var buttonSize = ImGui.GetFrameHeight();
@@ -123,7 +133,7 @@ public sealed class MainWindow : Window
         var newWidth = ImGui.CalcTextSize(newLabel).X + Theme.Scale(24);
         var searchWidth = Theme.Scale(190);
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var rightWidth = searchWidth + buttonSize * 2 + newWidth + spacing * 3;
+        var rightWidth = searchWidth + buttonSize * 3 + newWidth + spacing * 4;
         ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - rightWidth));
 
         if (!ShowSettings)
@@ -158,6 +168,24 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip(ShowSettings ? "Back to outfits" : "Settings");
 
         ImGui.SameLine();
+        if (ImGuiComponents.IconButton("##random", FontAwesomeIcon.Dice))
+        {
+            var random = plugin.Outfits.PickRandom(null);
+            if (random == null)
+            {
+                SetStatus("You don't have any outfits yet.", true);
+            }
+            else
+            {
+                selectedId = random.Id;
+                ApplyOutfit(random);
+            }
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Random outfit\n/gf random <category> picks one from a category");
+
+        ImGui.SameLine();
         if (Theme.AccentButton(newLabel, new Vector2(newWidth, buttonSize)))
             CreateOutfit();
 
@@ -168,6 +196,16 @@ public sealed class MainWindow : Window
             ImGui.SameLine();
             ImGui.TextColored(statusIsError ? Theme.Bad : Theme.Good, statusMessage);
         }
+    }
+
+    private string ExtrasTooltip()
+    {
+        static string Line(string name, bool ok) => $"{(ok ? "●" : "○")} {name}{(ok ? string.Empty : " (not loaded)")}";
+        return "Customize+ and the other optional plugins:\n"
+               + Line("Customize+", plugin.CustomizePlus.Available) + "\n"
+               + Line("Honorific", plugin.Honorific.Available) + "\n"
+               + Line("Simple Heels", plugin.Heels.Available) + "\n"
+               + Line("Moodles", plugin.Moodles.Available);
     }
 
     private void CreateOutfit()
@@ -343,6 +381,9 @@ public sealed class MainWindow : Window
         var badgePos = new Vector2(max.X - badgeRadius - 5, min.Y + badgeRadius + 5);
         foreach (var (set, icon) in new[]
                  {
+                     (outfit.MoodleId != null, FontAwesomeIcon.Smile),
+                     (outfit.HeelsData != null, FontAwesomeIcon.ShoePrints),
+                     (outfit.Title.Length > 0, FontAwesomeIcon.Crown),
                      (outfit.ProfileId != null, FontAwesomeIcon.User),
                      (outfit.DesignId != null, FontAwesomeIcon.Tshirt),
                      (outfit.CollectionId != null, FontAwesomeIcon.LayerGroup),
@@ -520,6 +561,8 @@ public sealed class MainWindow : Window
                 outfit.ProfileName = n;
             });
 
+        DrawExtras(outfit, labelWidth);
+
         FieldLabel(FontAwesomeIcon.StickyNote, "Notes", labelWidth);
         var notes = outfit.Notes;
         if (ImGui.InputTextMultiline("##notes", ref notes, 1000, new Vector2(-1, Theme.Scale(48))))
@@ -547,6 +590,130 @@ public sealed class MainWindow : Window
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Hold Ctrl and click to delete this outfit");
+    }
+
+    private void DrawExtras(Outfit outfit, float labelWidth)
+    {
+        var cfg = Plugin.Config;
+        var iconButton = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X;
+
+        // Honorific title
+        FieldLabel(FontAwesomeIcon.Crown, "Title", labelWidth);
+        var title = outfit.Title;
+        ImGui.SetNextItemWidth(-iconButton * 2);
+        if (ImGui.InputTextWithHint("##title", "Honorific title, optional", ref title, 64))
+            outfit.Title = title;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            cfg.Save();
+        if (ImGui.IsItemHovered() && !plugin.Honorific.Available)
+            ImGui.SetTooltip("Honorific is not loaded.");
+        ImGui.SameLine();
+        var prefixIcon = outfit.TitleIsPrefix ? FontAwesomeIcon.AngleDoubleUp : FontAwesomeIcon.AngleDoubleDown;
+        if (ImGuiComponents.IconButton("##prefix", prefixIcon))
+        {
+            outfit.TitleIsPrefix = !outfit.TitleIsPrefix;
+            cfg.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(outfit.TitleIsPrefix ? "Title above your name (click to change)" : "Title below your name (click to change)");
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButton("##taketitle", FontAwesomeIcon.Crosshairs))
+        {
+            var json = plugin.Honorific.Available ? plugin.Honorific.GetCurrentTitleJson() : null;
+            if (json == null)
+            {
+                SetStatus("Couldn't read your current Honorific title.", true);
+            }
+            else
+            {
+                try
+                {
+                    var data = Newtonsoft.Json.Linq.JObject.Parse(json);
+                    outfit.Title = (string?)data["Title"] ?? string.Empty;
+                    outfit.TitleIsPrefix = (bool?)data["IsPrefix"] ?? false;
+                    outfit.TitleJson = json;
+                    cfg.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.Warning(ex, "Honorific: unexpected title data.");
+                    SetStatus("Couldn't read your current Honorific title.", true);
+                }
+            }
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Use the title you're wearing right now (keeps its colours)");
+
+        // Simple Heels
+        FieldLabel(FontAwesomeIcon.ShoePrints, "Heels", labelWidth);
+        if (outfit.HeelsData == null)
+        {
+            if (ImGui.Button("Save current heels##heels", new Vector2(-1, 0)))
+            {
+                var data = plugin.Heels.Available ? plugin.Heels.GetCurrent() : null;
+                if (data == null)
+                {
+                    SetStatus("Couldn't read your current Simple Heels setup.", true);
+                }
+                else
+                {
+                    outfit.HeelsData = data;
+                    outfit.HeelsLabel = $"saved {DateTime.Now:g}";
+                    cfg.Save();
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(plugin.Heels.Available
+                    ? "Saves how Simple Heels is set up on your character right now"
+                    : "Simple Heels is not loaded.");
+        }
+        else
+        {
+            ImGui.SetNextItemWidth(-iconButton * 2);
+            ImGui.TextColored(Theme.Muted, outfit.HeelsLabel.Length > 0 ? $"Heels {outfit.HeelsLabel}" : "Heels saved");
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - iconButton * 2 + ImGui.GetStyle().ItemSpacing.X);
+            if (ImGuiComponents.IconButton("##heelsupdate", FontAwesomeIcon.SyncAlt))
+            {
+                var data = plugin.Heels.Available ? plugin.Heels.GetCurrent() : null;
+                if (data != null)
+                {
+                    outfit.HeelsData = data;
+                    outfit.HeelsLabel = $"saved {DateTime.Now:g}";
+                    cfg.Save();
+                }
+                else
+                {
+                    SetStatus("Couldn't read your current Simple Heels setup.", true);
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Save your current heels setup again");
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButton("##heelsclear", FontAwesomeIcon.Times))
+            {
+                outfit.HeelsData = null;
+                outfit.HeelsLabel = string.Empty;
+                cfg.Save();
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Don't change heels for this outfit");
+        }
+
+        // Moodles
+        FieldLabel(FontAwesomeIcon.Smile, "Moodles", labelWidth);
+        DrawPicker("moodles", outfit.MoodleId, outfit.MoodleName, -1,
+            plugin.Moodles.Available, "Moodles",
+            () => moodles = LoadMoodles(), () => moodles,
+            (id, n) =>
+            {
+                outfit.MoodleId = id;
+                outfit.MoodleName = n;
+            });
     }
 
     private static void FieldLabel(FontAwesomeIcon icon, string text, float width)
@@ -616,6 +783,13 @@ public sealed class MainWindow : Window
             DesignName = outfit.DesignName,
             ProfileId = outfit.ProfileId,
             ProfileName = outfit.ProfileName,
+            Title = outfit.Title,
+            TitleIsPrefix = outfit.TitleIsPrefix,
+            TitleJson = outfit.TitleJson,
+            HeelsData = outfit.HeelsData,
+            HeelsLabel = outfit.HeelsLabel,
+            MoodleId = outfit.MoodleId,
+            MoodleName = outfit.MoodleName,
         };
         cfg.Outfits.Insert(cfg.Outfits.IndexOf(outfit) + 1, copy);
         cfg.Save();
@@ -690,6 +864,13 @@ public sealed class MainWindow : Window
 
         ImGui.Spacing();
         ImGui.Spacing();
+        Theme.SectionTitle(FontAwesomeIcon.Crown, "Honorific, Simple Heels and Moodles");
+        ImGui.TextWrapped("Title: shows the outfit's title on your character. Outfits without a title put your normal title back.\n"
+                          + "Heels: use \"Save current heels\" while Simple Heels is set up the way you want for that outfit.\n"
+                          + "Moodles: the outfit's preset or moodle gets added, and the ones from your other outfits get removed.");
+
+        ImGui.Spacing();
+        ImGui.Spacing();
         Theme.SectionTitle(FontAwesomeIcon.Camera, "Camera");
         var hideUi = cfg.HideGameUiForPhoto;
         if (ImGui.Checkbox("Automatically hide the game UI for photos", ref hideUi))
@@ -737,7 +918,7 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
         ImGui.Spacing();
         Theme.SectionTitle(FontAwesomeIcon.Terminal, "Commands");
-        ImGui.TextColored(Theme.Muted, "/gf or /glamfastic opens this window.\n/gf <name> applies an outfit right away, handy for macros.");
+        ImGui.TextColored(Theme.Muted, "/gf or /glamfastic opens this window.\n/gf <name> applies an outfit right away, handy for macros.\n/gf random picks a random outfit, /gf random <category> one from that category.");
 
         ImGui.EndChild();
         ImGui.PopStyleVar();

@@ -33,6 +33,9 @@ public sealed class Plugin : IDalamudPlugin
     public PenumbraIpc Penumbra { get; }
     public GlamourerIpc Glamourer { get; }
     public CustomizePlusIpc CustomizePlus { get; }
+    public HonorificIpc Honorific { get; }
+    public HeelsIpc Heels { get; }
+    public MoodlesIpc Moodles { get; }
     public OutfitService Outfits { get; }
     public CameraService Camera { get; }
 
@@ -63,9 +66,20 @@ public sealed class Plugin : IDalamudPlugin
             Config.Save();
         }
 
+        if (Config.Version < 3)
+        {
+            // v3: edges of the photo box move freely now.
+            Config.PhotoLockAspect = false;
+            Config.Version = 3;
+            Config.Save();
+        }
+
         Penumbra = new PenumbraIpc(PluginInterface);
         Glamourer = new GlamourerIpc(PluginInterface);
         CustomizePlus = new CustomizePlusIpc(PluginInterface);
+        Honorific = new HonorificIpc(PluginInterface);
+        Heels = new HeelsIpc(PluginInterface);
+        Moodles = new MoodlesIpc(PluginInterface);
         Outfits = new OutfitService(this);
         Camera = new CameraService(this);
 
@@ -78,7 +92,7 @@ public sealed class Plugin : IDalamudPlugin
 
         var help = new CommandInfo(OnCommand)
         {
-            HelpMessage = "Opens Glamfastic. Add an outfit name to apply it right away, e.g. /glamfastic Summer Dress",
+            HelpMessage = "Opens Glamfastic. Add an outfit name to apply it, e.g. /glamfastic Summer Dress. /glamfastic random [category] picks a random outfit.",
         };
         CommandManager.AddHandler(Command, help);
         CommandManager.AddHandler(ShortCommand, new CommandInfo(OnCommand) { HelpMessage = "Short for /glamfastic" });
@@ -119,6 +133,23 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (args.Equals("random", StringComparison.OrdinalIgnoreCase) || args.StartsWith("random ", StringComparison.OrdinalIgnoreCase))
+        {
+            var category = args.Length > 6 ? args[7..].Trim() : null;
+            var random = Outfits.PickRandom(category);
+            if (random == null)
+            {
+                ChatGui.PrintError(string.IsNullOrEmpty(category)
+                    ? "[Glamfastic] You don't have any outfits yet."
+                    : $"[Glamfastic] No outfits in the category \"{category}\".");
+                return;
+            }
+
+            args = random.Name;
+            PrintResult(Outfits.Apply(random));
+            return;
+        }
+
         var outfit = Config.Outfits.FirstOrDefault(o => string.Equals(o.Name, args, StringComparison.OrdinalIgnoreCase))
                   ?? Config.Outfits.FirstOrDefault(o => o.Name.Contains(args, StringComparison.OrdinalIgnoreCase));
         if (outfit == null)
@@ -127,7 +158,11 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        var result = Outfits.Apply(outfit);
+        PrintResult(Outfits.Apply(outfit));
+    }
+
+    private static void PrintResult(ApplyResult result)
+    {
         if (result.Success)
             ChatGui.Print($"[Glamfastic] {result.Message}");
         else

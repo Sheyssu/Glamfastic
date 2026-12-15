@@ -22,6 +22,20 @@ public sealed class Outfit
     public Guid? ProfileId { get; set; }
     public string ProfileName { get; set; } = string.Empty;
 
+    /// <summary>Honorific title. Empty = don't touch the title.</summary>
+    public string Title { get; set; } = string.Empty;
+    public bool TitleIsPrefix { get; set; }
+    /// <summary>Full Honorific title data (with colours) if it was taken from your current title.</summary>
+    public string? TitleJson { get; set; }
+
+    /// <summary>Simple Heels setup, saved from your character.</summary>
+    public string? HeelsData { get; set; }
+    public string HeelsLabel { get; set; } = string.Empty;
+
+    /// <summary>Moodles preset or single moodle.</summary>
+    public Guid? MoodleId { get; set; }
+    public string MoodleName { get; set; } = string.Empty;
+
     /// <summary>File name of the preview picture inside the plugin's photo folder.</summary>
     public string? ImageFile { get; set; }
 }
@@ -53,7 +67,7 @@ public enum PhotoFormat
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 2;
+    public int Version { get; set; } = 3;
 
     public List<Outfit> Outfits { get; set; } = new();
 
@@ -66,7 +80,8 @@ public sealed class Configuration : IPluginConfiguration
 
     public bool HideGameUiForPhoto { get; set; } = true;
     public PhotoFormat PhotoFormat { get; set; } = PhotoFormat.Portrait;
-    public bool PhotoLockAspect { get; set; } = true;
+    /// <summary>Corners keep the aspect ratio (Shift does the same while dragging). Edges always move freely.</summary>
+    public bool PhotoLockAspect { get; set; } = false;
 
     // Photo box position and size, relative to the screen (0..1).
     public float PhotoFrameX { get; set; } = 0.359375f;

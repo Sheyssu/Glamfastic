@@ -7,11 +7,12 @@ You set up outfits, and every outfit remembers:
 - which **Penumbra collection** should be on
 - which **Glamourer design** goes with it
 - which **Customize+ profile** goes with it (optional)
+- a **Honorific title**, your **Simple Heels** setup and **Moodles** (all optional)
 - a **photo**, so you can see right away which outfit it is
 
 One click and all of it is on your character. Doesn't matter which character you're logged in with.
 
-You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https://github.com/Ottermandias/Glamourer). [Customize+](https://github.com/Aether-Tools/CustomizePlus) is optional.
+You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https://github.com/Ottermandias/Glamourer). Customize+, Honorific, Simple Heels and Moodles are optional, use whatever you have.
 
 ## Install
 
@@ -33,12 +34,13 @@ Updates come through Dalamud like any other plugin.
 - The little crosshair next to the collection just grabs whatever is active on you right now
 - Double-click the picture or hit **Apply outfit**, done
 - `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress`. Works in macros too
+- `/gf random` picks a random outfit, `/gf random Casual` one from that category. Or hit the dice button
 - Right-click an outfit for a small menu
 - Deleting only works with **Ctrl + click**, so nothing disappears by accident
 
 ### Photos
 
-Click **Take photo**, the game UI hides and a box shows up on your screen. Drag it around with your mouse, pull the edges or corners to make it bigger or smaller, or use the mouse wheel on it. Outside the box you can still move the game camera like normal. When it looks right, hit **Take photo** (or double-click the box). Exactly what you see in the box gets saved and the UI comes back. Plugin windows are never in the shot.
+Click **Take photo**, the game UI hides and a box shows up on your screen. Drag it around with your mouse, pull an edge to make it wider or taller, pull a corner (hold Shift to keep the shape) or use the mouse wheel on it. Outside the box you can still move the game camera like normal. When it looks right, hit **Take photo** (or double-click the box). Exactly what you see in the box gets saved and the UI comes back. Plugin windows are never in the shot.
 
 The pictures are saved as PNGs in the plugin folder, you can find it under Settings → **Open photo folder**.
 
@@ -47,6 +49,8 @@ The pictures are saved as PNGs in the plugin folder, you can find it under Setti
 When you apply an outfit, the collection also gets selected in Penumbra's own window, and Glamfastic makes sure it really ends up on your character. If your character has its own assignment in Penumbra, that one gets changed, otherwise **Your Character** is used. Works for every character you log in with. You can change this in the settings if you want.
 
 If an outfit has a Customize+ profile, that profile gets turned on and the profiles of your other outfits get turned off, so switching outfits switches profiles too. If the profile isn't set up for your character yet, your character gets added to it.
+
+Same idea for the rest: the title shows on your character (outfits without one bring your normal title back), heels use the setup you saved with **Save current heels**, and the outfit's Moodles get added while the ones from your other outfits get removed.
 
 ## Building it yourself
 

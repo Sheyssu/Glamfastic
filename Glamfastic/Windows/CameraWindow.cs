@@ -56,7 +56,8 @@ public sealed class CameraWindow : Window
             return;
         }
 
-        ImGui.TextColored(Theme.Muted, "Drag the box to move it, drag its edges or corners to resize it.\n"
+        ImGui.TextColored(Theme.Muted, "Drag the box to move it, drag an edge or corner to resize it.\n"
+                                       + "Hold Shift on a corner to keep the shape.\n"
                                        + "Mouse wheel on the box makes it bigger or smaller.\n"
                                        + "Outside the box you can still move the game camera.");
         ImGui.Spacing();
@@ -80,7 +81,7 @@ public sealed class CameraWindow : Window
         ImGui.NewLine();
 
         var lockAspect = cfg.PhotoLockAspect;
-        if (ImGui.Checkbox("Keep aspect ratio while resizing", ref lockAspect))
+        if (ImGui.Checkbox("Corners always keep the shape", ref lockAspect))
         {
             cfg.PhotoLockAspect = lockAspect;
             cfg.Save();
