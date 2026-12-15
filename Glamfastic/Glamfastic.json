@@ -1,0 +1,8 @@
+{
+  "Author": "Shey",
+  "Name": "Glamfastic",
+  "Punchline": "Outfits mit Penumbra-Collection, Glamourer-Design und Foto per Klick wechseln.",
+  "Description": "Speichere Outfits als Einträge: Jeder Eintrag verbindet eine Penumbra-Collection mit einem Glamourer-Design und einem Vorschaubild. Ein Klick aktiviert beides auf deinem aktuellen Charakter. Mit der Kamera-Funktion fotografierst du deinen Charakter ohne Spiel-UI und speicherst das Bild direkt als Vorschau.\n\nBenötigt Penumbra und Glamourer.",
+  "Tags": ["Penumbra", "Glamourer", "Outfit", "Glamour", "Screenshot"],
+  "RepoUrl": "https://github.com/Sheyssu/Glamfastic"
+}

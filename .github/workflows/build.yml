@@ -1,0 +1,59 @@
+name: Plugin bauen und veröffentlichen
+
+# Bei jedem Push auf main wird das Plugin gebaut, als GitHub-Release
+# veröffentlicht und die repo.json aktualisiert. Dalamud findet das Update dann automatisch.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "repo.json"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Dalamud herunterladen
+        run: |
+          mkdir -p "$HOME/dalamud"
+          curl -fsSL -o /tmp/dalamud.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
+          unzip -q /tmp/dalamud.zip -d "$HOME/dalamud"
+
+      - name: Version festlegen
+        run: echo "VERSION=1.0.${{ github.run_number }}.0" >> "$GITHUB_ENV"
+
+      - name: Bauen
+        run: DALAMUD_HOME="$HOME/dalamud" dotnet build Glamfastic/Glamfastic.csproj -c Release -p:Version="$VERSION"
+
+      - name: Release erstellen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Glamfastic ${{ env.VERSION }}
+          files: Glamfastic/bin/Release/Glamfastic/latest.zip
+          make_latest: "true"
+
+      - name: repo.json aktualisieren
+        run: |
+          jq --arg v "$VERSION" --argjson t "$(date +%s)" \
+            '.[0].AssemblyVersion = $v | .[0].LastUpdate = $t' repo.json > repo.tmp
+          mv repo.tmp repo.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add repo.json
+          git commit -m "repo.json auf Version $VERSION aktualisiert [skip ci]"
+          git push

@@ -1,0 +1,123 @@
+using System;
+using System.IO;
+using System.Linq;
+using Dalamud.Game.Command;
+using Dalamud.Interface.Windowing;
+using Dalamud.IoC;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using Glamfastic.Camera;
+using Glamfastic.Ipc;
+using Glamfastic.Windows;
+
+namespace Glamfastic;
+
+public sealed class Plugin : IDalamudPlugin
+{
+    private const string Command = "/glamfastic";
+    private const string ShortCommand = "/gf";
+
+    [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
+    [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
+    [PluginService] internal static ITextureReadbackProvider TextureReadback { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
+    [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+
+    public static Configuration Config { get; private set; } = null!;
+
+    public PenumbraIpc Penumbra { get; }
+    public GlamourerIpc Glamourer { get; }
+    public OutfitService Outfits { get; }
+    public CameraService Camera { get; }
+
+    public readonly WindowSystem WindowSystem = new("Glamfastic");
+    public MainWindow MainWindow { get; }
+    public CameraWindow CameraWindow { get; }
+
+    public static string PhotoDirectory
+    {
+        get
+        {
+            var dir = Path.Combine(PluginInterface.GetPluginConfigDirectory(), "Fotos");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
+    public Plugin()
+    {
+        Config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+
+        Penumbra = new PenumbraIpc(PluginInterface);
+        Glamourer = new GlamourerIpc(PluginInterface);
+        Outfits = new OutfitService(this);
+        Camera = new CameraService(this);
+
+        MainWindow = new MainWindow(this);
+        CameraWindow = new CameraWindow(this);
+        WindowSystem.AddWindow(MainWindow);
+        WindowSystem.AddWindow(CameraWindow);
+
+        var help = new CommandInfo(OnCommand)
+        {
+            HelpMessage = "Öffnet Glamfastic. Mit Namen dahinter wird das Outfit direkt angewendet, z. B. /glamfastic Sommerkleid",
+        };
+        CommandManager.AddHandler(Command, help);
+        CommandManager.AddHandler(ShortCommand, new CommandInfo(OnCommand) { HelpMessage = "Kurzform von /glamfastic" });
+
+        // Das Fenster soll auch in GPose nutzbar bleiben.
+        PluginInterface.UiBuilder.DisableGposeUiHide = true;
+        PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
+        PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi += OpenSettings;
+    }
+
+    public void Dispose()
+    {
+        PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
+        PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi -= OpenSettings;
+        CommandManager.RemoveHandler(Command);
+        CommandManager.RemoveHandler(ShortCommand);
+
+        Camera.Dispose();
+        WindowSystem.RemoveAllWindows();
+    }
+
+    public void ToggleMainUi() => MainWindow.Toggle();
+
+    private void OpenSettings()
+    {
+        MainWindow.IsOpen = true;
+        MainWindow.ShowSettings = true;
+    }
+
+    private void OnCommand(string command, string args)
+    {
+        args = args.Trim();
+        if (args.Length == 0)
+        {
+            ToggleMainUi();
+            return;
+        }
+
+        var outfit = Config.Outfits.FirstOrDefault(o => string.Equals(o.Name, args, StringComparison.OrdinalIgnoreCase))
+                  ?? Config.Outfits.FirstOrDefault(o => o.Name.Contains(args, StringComparison.OrdinalIgnoreCase));
+        if (outfit == null)
+        {
+            ChatGui.PrintError($"[Glamfastic] Kein Outfit mit dem Namen \"{args}\" gefunden.");
+            return;
+        }
+
+        var result = Outfits.Apply(outfit);
+        if (result.Success)
+            ChatGui.Print($"[Glamfastic] {result.Message}");
+        else
+            ChatGui.PrintError($"[Glamfastic] {result.Message}");
+    }
+}
