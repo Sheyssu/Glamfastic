@@ -2,7 +2,9 @@
 
 I got tired of switching my collection in Penumbra, digging for the matching design in Glamourer and then fixing Customize+ every single time. So now there's Glamfastic.
 
-You set up outfits, and every outfit remembers:
+There are two tabs:
+
+**Collections** – every entry remembers:
 
 - which **Penumbra collection** should be on
 - which **Glamourer design** goes with it
@@ -10,7 +12,9 @@ You set up outfits, and every outfit remembers:
 - a **Honorific title**, your **Simple Heels** setup and **Moodles** (all optional)
 - a **photo**, so you can see right away which outfit it is
 
-One click and all of it is on your character. Doesn't matter which character you're logged in with.
+**Outfits** – just your Glamourer designs, each with a photo, when you only want to change clothes.
+
+One click and it's on your character. Doesn't matter which character you're logged in with.
 
 You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https://github.com/Ottermandias/Glamourer). Customize+, Honorific, Simple Heels and Moodles are optional, use whatever you have.
 
@@ -30,11 +34,11 @@ Updates come through Dalamud like any other plugin.
 ## How it works
 
 - `/gf` (or `/glamfastic`) opens the window
-- Click **New outfit**, give it a name, pick a collection, a design and if you want a Customize+ profile
+- Click **New collection** (or **New outfit** in the Outfits tab), give it a name and pick what should go with it
 - The little crosshair next to the collection just grabs whatever is active on you right now
 - Double-click the picture or hit **Apply outfit**, done
 - `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress`. Works in macros too
-- `/gf random` picks a random outfit, `/gf random Casual` one from that category. Or hit the dice button
+- `/gf random` picks a random entry from Collections, `/gf random Casual` one from that category, `/gf random outfit` one from the Outfits tab. Or hit the dice button
 - Right-click an outfit for a small menu
 - Deleting only works with **Ctrl + click**, so nothing disappears by accident
 
@@ -50,7 +54,7 @@ When you apply an outfit, the collection also gets selected in Penumbra's own wi
 
 If an outfit has a Customize+ profile, that profile gets turned on and the profiles of your other outfits get turned off, so switching outfits switches profiles too. If the profile isn't set up for your character yet, your character gets added to it.
 
-Same idea for the rest: the title shows on your character (outfits without one bring your normal title back), heels use the setup you saved with **Save current heels**, and the outfit's Moodles get added while the ones from your other outfits get removed.
+Same idea for the rest: the title (pick one of the titles you set up in Honorific) shows on your character (outfits without one bring your normal title back), heels use the setup you saved with **Save current heels**, and the outfit's Moodles get added while the ones from your other outfits get removed.
 
 ## Building it yourself
 

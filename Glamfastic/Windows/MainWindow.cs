@@ -16,13 +16,30 @@ public sealed class MainWindow : Window
 {
     private readonly Plugin plugin;
 
-    private Guid? selectedId;
+    private Guid? selectedCollectionsId;
+    private Guid? selectedOutfitsId;
+    private bool outfitsTab; // false = "Collections" tab, true = "Outfits" tab (Glamourer designs only)
+
+    private Guid? selectedId
+    {
+        get => outfitsTab ? selectedOutfitsId : selectedCollectionsId;
+        set
+        {
+            if (outfitsTab)
+                selectedOutfitsId = value;
+            else
+                selectedCollectionsId = value;
+        }
+    }
+
+    private List<Outfit> CurrentList => outfitsTab ? Plugin.Config.GlamourOutfits : Plugin.Config.Outfits;
     private string search = string.Empty;
     private string comboFilter = string.Empty;
     private Dictionary<Guid, string> collections = new();
     private Dictionary<Guid, string> designs = new();
     private Dictionary<Guid, string> profiles = new();
     private Dictionary<Guid, string> moodles = new();
+    private List<Glamfastic.Ipc.HonorificIpc.TitleEntry> titles = new();
     private string statusMessage = string.Empty;
     private bool statusIsError;
     private DateTime statusTime;
@@ -61,7 +78,7 @@ public sealed class MainWindow : Window
 
         // Update names in case they were renamed in the other plugins.
         var changed = false;
-        foreach (var o in Plugin.Config.Outfits)
+        foreach (var o in Plugin.Config.Outfits.Concat(Plugin.Config.GlamourOutfits))
         {
             if (o.CollectionId is { } c && collections.TryGetValue(c, out var cn) && cn != o.CollectionName)
             {
@@ -86,6 +103,14 @@ public sealed class MainWindow : Window
             Plugin.Config.Save();
     }
 
+    private List<Glamfastic.Ipc.HonorificIpc.TitleEntry> LoadTitles()
+    {
+        var player = Plugin.ObjectTable.LocalPlayer;
+        if (player == null || !plugin.Honorific.Available)
+            return new();
+        return plugin.Honorific.GetTitles(player.Name.TextValue, player.HomeWorld.RowId);
+    }
+
     private Dictionary<Guid, string> LoadMoodles()
         => plugin.Moodles.GetEntries()
             .GroupBy(e => e.Id)
@@ -100,18 +125,42 @@ public sealed class MainWindow : Window
 
     public override void Draw()
     {
-        DrawHeader();
+        DrawTitleRow();
         ImGui.Spacing();
 
-        if (ShowSettings)
-            DrawSettings();
-        else
+        if (!ImGui.BeginTabBar("##tabs"))
+            return;
+
+        if (ImGui.BeginTabItem("Collections"))
+        {
+            outfitsTab = false;
+            DrawToolbar();
             DrawOutfits();
+            ImGui.EndTabItem();
+        }
+
+        if (ImGui.BeginTabItem("Outfits"))
+        {
+            outfitsTab = true;
+            DrawToolbar();
+            DrawOutfits();
+            ImGui.EndTabItem();
+        }
+
+        var flags = ShowSettings ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+        ShowSettings = false;
+        if (ImGui.BeginTabItem("Settings", flags))
+        {
+            DrawSettings();
+            ImGui.EndTabItem();
+        }
+
+        ImGui.EndTabBar();
     }
 
     // ---------------------------------------------------------------- Header
 
-    private void DrawHeader()
+    private void DrawTitleRow()
     {
         ImGui.SetWindowFontScale(1.35f);
         ImGui.TextColored(Theme.Accent, "Glamfastic");
@@ -127,53 +176,32 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(ExtrasTooltip());
 
-        // Right side: search, reload, settings, new outfit.
+        if (statusMessage.Length > 0 && DateTime.UtcNow - statusTime < TimeSpan.FromSeconds(8))
+        {
+            Theme.Icon(statusIsError ? FontAwesomeIcon.ExclamationTriangle : FontAwesomeIcon.CheckCircle,
+                statusIsError ? Theme.Bad : Theme.Good);
+            ImGui.SameLine();
+            ImGui.TextColored(statusIsError ? Theme.Bad : Theme.Good, statusMessage);
+        }
+    }
+
+    /// <summary>New / random / reload on the left, search takes the rest – nothing gets cut off.</summary>
+    private void DrawToolbar()
+    {
+        ImGui.Spacing();
         var buttonSize = ImGui.GetFrameHeight();
-        var newLabel = "New outfit";
+        var newLabel = outfitsTab ? "New outfit" : "New collection";
         var newWidth = ImGui.CalcTextSize(newLabel).X + Theme.Scale(24);
-        var searchWidth = Theme.Scale(190);
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var rightWidth = searchWidth + buttonSize * 3 + newWidth + spacing * 4;
-        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - rightWidth));
-
-        if (!ShowSettings)
-        {
-            ImGui.SetNextItemWidth(searchWidth);
-            ImGui.InputTextWithHint("##search", "Search outfits …", ref search, 100);
-        }
-        else
-        {
-            ImGui.Dummy(new Vector2(searchWidth, buttonSize));
-        }
-
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButton("##reload", FontAwesomeIcon.SyncAlt))
-        {
-            RefreshLists();
-            SetStatus("Lists reloaded.", false);
-        }
-
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Reload collections, designs and profiles");
-
-        ImGui.SameLine();
-        var settingsActive = ShowSettings;
-        if (settingsActive)
-            ImGui.PushStyleColor(ImGuiCol.Button, Theme.AccentDark);
-        if (ImGuiComponents.IconButton("##settings", FontAwesomeIcon.Cog))
-            ShowSettings = !ShowSettings;
-        if (settingsActive)
-            ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(ShowSettings ? "Back to outfits" : "Settings");
+        if (Theme.AccentButton(newLabel, new Vector2(newWidth, buttonSize)))
+            CreateOutfit();
 
         ImGui.SameLine();
         if (ImGuiComponents.IconButton("##random", FontAwesomeIcon.Dice))
         {
-            var random = plugin.Outfits.PickRandom(null);
+            var random = outfitsTab ? plugin.Outfits.PickRandomOutfit() : plugin.Outfits.PickRandom(null);
             if (random == null)
             {
-                SetStatus("You don't have any outfits yet.", true);
+                SetStatus("Nothing to pick from yet.", true);
             }
             else
             {
@@ -183,19 +211,24 @@ public sealed class MainWindow : Window
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Random outfit\n/gf random <category> picks one from a category");
+            ImGui.SetTooltip(outfitsTab
+                ? "Random outfit\n/gf random outfit does the same"
+                : "Random collection entry\n/gf random <category> picks one from a category");
 
         ImGui.SameLine();
-        if (Theme.AccentButton(newLabel, new Vector2(newWidth, buttonSize)))
-            CreateOutfit();
-
-        if (statusMessage.Length > 0 && DateTime.UtcNow - statusTime < TimeSpan.FromSeconds(8))
+        if (ImGuiComponents.IconButton("##reload", FontAwesomeIcon.SyncAlt))
         {
-            Theme.Icon(statusIsError ? FontAwesomeIcon.ExclamationTriangle : FontAwesomeIcon.CheckCircle,
-                statusIsError ? Theme.Bad : Theme.Good);
-            ImGui.SameLine();
-            ImGui.TextColored(statusIsError ? Theme.Bad : Theme.Good, statusMessage);
+            RefreshLists();
+            SetStatus("Lists reloaded.", false);
         }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Reload collections, designs, profiles and titles");
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(Math.Max(Theme.Scale(120), ImGui.GetContentRegionAvail().X));
+        ImGui.InputTextWithHint("##search", "Search …", ref search, 100);
+        ImGui.Spacing();
     }
 
     private string ExtrasTooltip()
@@ -211,11 +244,11 @@ public sealed class MainWindow : Window
     private void CreateOutfit()
     {
         var cfg = Plugin.Config;
-        var outfit = new Outfit { Name = $"Outfit {cfg.Outfits.Count + 1}" };
-        cfg.Outfits.Add(outfit);
+        var list = CurrentList;
+        var outfit = new Outfit { Name = outfitsTab ? $"Outfit {list.Count + 1}" : $"Collection {list.Count + 1}" };
+        list.Add(outfit);
         cfg.Save();
         selectedId = outfit.Id;
-        ShowSettings = false;
     }
 
     // ---------------------------------------------------------------- Outfits
@@ -229,7 +262,7 @@ public sealed class MainWindow : Window
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 12));
         if (ImGui.BeginChild("##list", new Vector2(listWidth, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding))
         {
-            if (cfg.Outfits.Count == 0)
+            if (CurrentList.Count == 0)
                 DrawEmptyState();
             else
                 DrawOutfitGrid();
@@ -240,7 +273,7 @@ public sealed class MainWindow : Window
 
         if (ImGui.BeginChild("##details", new Vector2(0, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding))
         {
-            var selected = cfg.Outfits.FirstOrDefault(o => o.Id == selectedId);
+            var selected = CurrentList.FirstOrDefault(o => o.Id == selectedId);
             if (selected == null)
                 DrawCenteredHint(FontAwesomeIcon.HandPointer, "Pick an outfit on the left", "or create a new one.");
             else
@@ -253,10 +286,13 @@ public sealed class MainWindow : Window
 
     private void DrawEmptyState()
     {
-        DrawCenteredHint(FontAwesomeIcon.Tshirt, "No outfits yet", "Create your first one and link a collection, design and photo.");
+        if (outfitsTab)
+            DrawCenteredHint(FontAwesomeIcon.Tshirt, "No outfits yet", "Save your Glamourer designs here, each with a photo.");
+        else
+            DrawCenteredHint(FontAwesomeIcon.LayerGroup, "Nothing here yet", "Link a Penumbra collection, a design and more, with a photo.");
         var width = Theme.Scale(180);
         ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
-        if (Theme.AccentButton("Create first outfit", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
+        if (Theme.AccentButton(outfitsTab ? "Create first outfit" : "Create first entry", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
             CreateOutfit();
     }
 
@@ -278,7 +314,7 @@ public sealed class MainWindow : Window
     private IEnumerable<Outfit> FilteredOutfits()
     {
         var term = search.Trim();
-        return Plugin.Config.Outfits.Where(o => term.Length == 0
+        return CurrentList.Where(o => term.Length == 0
             || o.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
             || o.Category.Contains(term, StringComparison.OrdinalIgnoreCase)
             || o.CollectionName.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -457,10 +493,7 @@ public sealed class MainWindow : Window
         var wrap = GetImage(outfit);
         if (wrap != null)
         {
-            var scale = Math.Min(previewSize.X / wrap.Width, previewSize.Y / wrap.Height);
-            var size = new Vector2(wrap.Width, wrap.Height) * scale;
-            var p0 = min + (previewSize - size) / 2f;
-            draw.AddImageRounded(wrap.Handle, p0, p0 + size, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 8f);
+            Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, max, 8f);
         }
         else
         {
@@ -512,34 +545,37 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemDeactivatedAfterEdit())
             cfg.Save();
 
-        FieldLabel(FontAwesomeIcon.LayerGroup, "Collection", labelWidth);
-        var takeCurrentWidth = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X;
-        DrawPicker("collection", outfit.CollectionId, outfit.CollectionName, -takeCurrentWidth,
-            plugin.Penumbra.Available, "Penumbra",
-            () => collections = plugin.Penumbra.GetCollections(), () => collections,
-            (id, n) =>
-            {
-                outfit.CollectionId = id;
-                outfit.CollectionName = n;
-            });
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButton("##takecurrent", FontAwesomeIcon.Crosshairs))
+        if (!outfitsTab)
         {
-            var current = plugin.Penumbra.GetCurrentCollection();
-            if (current is { } c && c.Id != Guid.Empty)
+            FieldLabel(FontAwesomeIcon.LayerGroup, "Collection", labelWidth);
+            var takeCurrentWidth = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X;
+            DrawPicker("collection", outfit.CollectionId, outfit.CollectionName, -takeCurrentWidth,
+                plugin.Penumbra.Available, "Penumbra",
+                () => collections = plugin.Penumbra.GetCollections(), () => collections,
+                (id, n) =>
+                {
+                    outfit.CollectionId = id;
+                    outfit.CollectionName = n;
+                });
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButton("##takecurrent", FontAwesomeIcon.Crosshairs))
             {
-                outfit.CollectionId = c.Id;
-                outfit.CollectionName = c.Name;
-                cfg.Save();
+                var current = plugin.Penumbra.GetCurrentCollection();
+                if (current is { } c && c.Id != Guid.Empty)
+                {
+                    outfit.CollectionId = c.Id;
+                    outfit.CollectionName = c.Name;
+                    cfg.Save();
+                }
+                else
+                {
+                    SetStatus("Couldn't read the current collection.", true);
+                }
             }
-            else
-            {
-                SetStatus("Couldn't read the current collection.", true);
-            }
-        }
 
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Use the collection that's currently active on your character");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Use the collection that's currently active on your character");
+        }
 
         FieldLabel(FontAwesomeIcon.Tshirt, "Design", labelWidth);
         DrawPicker("design", outfit.DesignId, outfit.DesignName, -1,
@@ -551,17 +587,20 @@ public sealed class MainWindow : Window
                 outfit.DesignName = n;
             });
 
-        FieldLabel(FontAwesomeIcon.User, "Customize+", labelWidth);
-        DrawPicker("profile", outfit.ProfileId, outfit.ProfileName, -1,
-            plugin.CustomizePlus.Available, "Customize+",
-            () => profiles = plugin.CustomizePlus.GetProfiles().ToDictionary(p => p.Id, p => p.Name), () => profiles,
-            (id, n) =>
-            {
-                outfit.ProfileId = id;
-                outfit.ProfileName = n;
-            });
+        if (!outfitsTab)
+        {
+            FieldLabel(FontAwesomeIcon.User, "Customize+", labelWidth);
+            DrawPicker("profile", outfit.ProfileId, outfit.ProfileName, -1,
+                plugin.CustomizePlus.Available, "Customize+",
+                () => profiles = plugin.CustomizePlus.GetProfiles().ToDictionary(p => p.Id, p => p.Name), () => profiles,
+                (id, n) =>
+                {
+                    outfit.ProfileId = id;
+                    outfit.ProfileName = n;
+                });
 
-        DrawExtras(outfit, labelWidth);
+            DrawExtras(outfit, labelWidth);
+        }
 
         FieldLabel(FontAwesomeIcon.StickyNote, "Notes", labelWidth);
         var notes = outfit.Notes;
@@ -571,7 +610,7 @@ public sealed class MainWindow : Window
             cfg.Save();
 
         ImGui.Spacing();
-        if (Theme.AccentButton("Apply outfit", new Vector2(-1, Theme.Scale(40))))
+        if (Theme.AccentButton(outfitsTab ? "Apply outfit" : "Apply", new Vector2(-1, Theme.Scale(40))))
             ApplyOutfit(outfit);
 
         ImGui.Spacing();
@@ -582,7 +621,7 @@ public sealed class MainWindow : Window
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Trash, "Delete") && ImGui.GetIO().KeyCtrl)
         {
             CameraService.DeleteImageFile(outfit.ImageFile);
-            cfg.Outfits.Remove(outfit);
+            CurrentList.Remove(outfit);
             cfg.Save();
             selectedId = null;
         }
@@ -599,24 +638,43 @@ public sealed class MainWindow : Window
 
         // Honorific title
         FieldLabel(FontAwesomeIcon.Crown, "Title", labelWidth);
-        var title = outfit.Title;
-        ImGui.SetNextItemWidth(-iconButton * 2);
-        if (ImGui.InputTextWithHint("##title", "Honorific title, optional", ref title, 64))
-            outfit.Title = title;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            cfg.Save();
-        if (ImGui.IsItemHovered() && !plugin.Honorific.Available)
-            ImGui.SetTooltip("Honorific is not loaded.");
-        ImGui.SameLine();
-        var prefixIcon = outfit.TitleIsPrefix ? FontAwesomeIcon.AngleDoubleUp : FontAwesomeIcon.AngleDoubleDown;
-        if (ImGuiComponents.IconButton("##prefix", prefixIcon))
+        ImGui.SetNextItemWidth(-iconButton);
+        var titlePreview = outfit.Title.Length == 0 ? "(none)" : $"{outfit.Title}  ({(outfit.TitleIsPrefix ? "above name" : "below name")})";
+        if (ImGui.BeginCombo("##title", titlePreview, ImGuiComboFlags.HeightLarge))
         {
-            outfit.TitleIsPrefix = !outfit.TitleIsPrefix;
-            cfg.Save();
+            if (ImGui.IsWindowAppearing())
+            {
+                comboFilter = string.Empty;
+                titles = LoadTitles();
+            }
+
+            if (ImGui.Selectable("(none)", outfit.Title.Length == 0))
+            {
+                outfit.Title = string.Empty;
+                outfit.TitleJson = null;
+                cfg.Save();
+            }
+
+            if (!plugin.Honorific.Available)
+                ImGui.TextColored(Theme.Bad, "Honorific is not loaded.");
+            else if (titles.Count == 0)
+                ImGui.TextColored(Theme.Muted, "No titles set up in Honorific for this character.");
+
+            foreach (var t in titles)
+            {
+                var label = $"{t.Title}  ({(t.IsPrefix ? "above name" : "below name")})##{t.Json.GetHashCode()}";
+                if (ImGui.Selectable(label, outfit.TitleJson == t.Json))
+                {
+                    outfit.Title = t.Title;
+                    outfit.TitleIsPrefix = t.IsPrefix;
+                    outfit.TitleJson = t.Json;
+                    cfg.Save();
+                }
+            }
+
+            ImGui.EndCombo();
         }
 
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(outfit.TitleIsPrefix ? "Title above your name (click to change)" : "Title below your name (click to change)");
         ImGui.SameLine();
         if (ImGuiComponents.IconButton("##taketitle", FontAwesomeIcon.Crosshairs))
         {
@@ -644,7 +702,7 @@ public sealed class MainWindow : Window
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Use the title you're wearing right now (keeps its colours)");
+            ImGui.SetTooltip("Use the title you're wearing right now");
 
         // Simple Heels
         FieldLabel(FontAwesomeIcon.ShoePrints, "Heels", labelWidth);
@@ -791,14 +849,14 @@ public sealed class MainWindow : Window
             MoodleId = outfit.MoodleId,
             MoodleName = outfit.MoodleName,
         };
-        cfg.Outfits.Insert(cfg.Outfits.IndexOf(outfit) + 1, copy);
+        CurrentList.Insert(CurrentList.IndexOf(outfit) + 1, copy);
         cfg.Save();
         selectedId = copy.Id;
     }
 
     private void ApplyOutfit(Outfit outfit)
     {
-        var result = plugin.Outfits.Apply(outfit);
+        var result = outfitsTab ? plugin.Outfits.ApplyDesignOnly(outfit) : plugin.Outfits.Apply(outfit);
         SetStatus(result.Message, !result.Success);
         if (result.Success && Plugin.Config.CloseWindowAfterApply)
             IsOpen = false;

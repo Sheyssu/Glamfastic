@@ -74,6 +74,14 @@ public sealed class Plugin : IDalamudPlugin
             Config.Save();
         }
 
+        if (Config.Version < 4)
+        {
+            // v4: bigger cards.
+            Config.ThumbnailSize = Math.Max(Config.ThumbnailSize, 150f);
+            Config.Version = 4;
+            Config.Save();
+        }
+
         Penumbra = new PenumbraIpc(PluginInterface);
         Glamourer = new GlamourerIpc(PluginInterface);
         CustomizePlus = new CustomizePlusIpc(PluginInterface);
@@ -133,6 +141,16 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (args.Equals("random outfit", StringComparison.OrdinalIgnoreCase))
+        {
+            var randomOutfit = Outfits.PickRandomOutfit();
+            if (randomOutfit == null)
+                ChatGui.PrintError("[Glamfastic] You don't have any outfits in the Outfits tab yet.");
+            else
+                PrintResult(Outfits.ApplyDesignOnly(randomOutfit));
+            return;
+        }
+
         if (args.Equals("random", StringComparison.OrdinalIgnoreCase) || args.StartsWith("random ", StringComparison.OrdinalIgnoreCase))
         {
             var category = args.Length > 6 ? args[7..].Trim() : null;
@@ -152,13 +170,21 @@ public sealed class Plugin : IDalamudPlugin
 
         var outfit = Config.Outfits.FirstOrDefault(o => string.Equals(o.Name, args, StringComparison.OrdinalIgnoreCase))
                   ?? Config.Outfits.FirstOrDefault(o => o.Name.Contains(args, StringComparison.OrdinalIgnoreCase));
-        if (outfit == null)
+        if (outfit != null)
         {
-            ChatGui.PrintError($"[Glamfastic] No outfit called \"{args}\" found.");
+            PrintResult(Outfits.Apply(outfit));
             return;
         }
 
-        PrintResult(Outfits.Apply(outfit));
+        var designOutfit = Config.GlamourOutfits.FirstOrDefault(o => string.Equals(o.Name, args, StringComparison.OrdinalIgnoreCase))
+                        ?? Config.GlamourOutfits.FirstOrDefault(o => o.Name.Contains(args, StringComparison.OrdinalIgnoreCase));
+        if (designOutfit != null)
+        {
+            PrintResult(Outfits.ApplyDesignOnly(designOutfit));
+            return;
+        }
+
+        ChatGui.PrintError($"[Glamfastic] Nothing called \"{args}\" found.");
     }
 
     private static void PrintResult(ApplyResult result)

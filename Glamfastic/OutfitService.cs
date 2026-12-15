@@ -201,4 +201,36 @@ public sealed class OutfitService
             pool.RemoveAll(o => o.Id == lastApplied);
         return pool[random.Next(pool.Count)];
     }
+
+    /// <summary>"Outfits" tab: only puts the Glamourer design on, nothing else gets touched.</summary>
+    public ApplyResult ApplyDesignOnly(Outfit outfit)
+    {
+        if (Plugin.ObjectTable.LocalPlayer == null)
+            return new ApplyResult(false, "You're not logged in with a character.");
+        if (outfit.DesignId is not { } designId)
+            return new ApplyResult(false, $"\"{outfit.Name}\" doesn't have a design set yet.");
+        if (!plugin.Glamourer.Available)
+            return new ApplyResult(false, "Glamourer is not loaded.");
+
+        if (plugin.Glamourer.ApplyDesign(designId, 0) is { } error)
+            return new ApplyResult(false, error);
+        if (Plugin.ClientState.IsGPosing && Plugin.ObjectTable[GPoseActorIndex] != null)
+            plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex);
+
+        lastOutfit = outfit.Id;
+        return new ApplyResult(true, $"Applied \"{outfit.Name}\".");
+    }
+
+    private Guid? lastOutfit;
+
+    /// <summary>Random entry from the "Outfits" tab, not the same as last time if possible.</summary>
+    public Outfit? PickRandomOutfit()
+    {
+        var pool = Plugin.Config.GlamourOutfits.Where(o => o.DesignId != null).ToList();
+        if (pool.Count == 0)
+            return null;
+        if (pool.Count > 1)
+            pool.RemoveAll(o => o.Id == lastOutfit);
+        return pool[random.Next(pool.Count)];
+    }
 }

@@ -67,9 +67,13 @@ public enum PhotoFormat
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 3;
+    public int Version { get; set; } = 4;
 
+    /// <summary>"Collections" tab: collection + design + Customize+ + extras.</summary>
     public List<Outfit> Outfits { get; set; } = new();
+
+    /// <summary>"Outfits" tab: Glamourer designs only.</summary>
+    public List<Outfit> GlamourOutfits { get; set; } = new();
 
     public CollectionTarget CollectionTarget { get; set; } = CollectionTarget.Automatic;
 
@@ -90,7 +94,7 @@ public sealed class Configuration : IPluginConfiguration
     public float PhotoFrameH { get; set; } = 0.75f;
     public int PhotoMaxSize { get; set; } = 1024;
 
-    public float ThumbnailSize { get; set; } = 110f;
+    public float ThumbnailSize { get; set; } = 150f;
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
 }
