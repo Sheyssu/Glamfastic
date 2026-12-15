@@ -1,44 +1,52 @@
 # Glamfastic
 
-Ein Dalamud-Plugin für Final Fantasy XIV. Du speicherst **Outfits** als Einträge, und jeder Eintrag verbindet:
+Ich hatte keine Lust mehr, jedes Mal in Penumbra die Collection umzustellen und dann in Glamourer das passende Design zu suchen. Deshalb gibt's jetzt Glamfastic.
 
-- eine **Penumbra-Collection** (welche Mods aktiv sind),
-- ein **Glamourer-Design** (Kleidung, Aussehen),
-- ein **Vorschaubild**, das du direkt im Plugin mit der Kamera-Funktion aufnimmst.
+Du legst dir Outfits an, und jedes Outfit merkt sich:
 
-Ein Klick auf „Outfit anwenden“ (oder Doppelklick auf das Bild) aktiviert Collection und Design auf dem Charakter, mit dem du gerade eingeloggt bist. Die Einträge sind nicht an einen Charakter gebunden.
+- welche **Penumbra-Collection** an sein soll
+- welches **Glamourer-Design** dazugehört
+- ein **Foto**, damit du direkt siehst, was das für ein Outfit ist
 
-**Benötigt:** [Penumbra](https://github.com/xivdev/Penumbra) und [Glamourer](https://github.com/Ottermandias/Glamourer).
+Ein Klick und beides ist auf deinem Charakter. Ist egal, mit welchem Charakter du gerade eingeloggt bist.
 
-## Installation
+Du brauchst dafür [Penumbra](https://github.com/xivdev/Penumbra) und [Glamourer](https://github.com/Ottermandias/Glamourer).
 
-1. Im Spiel `/xlsettings` eingeben.
-2. Reiter **Experimentell** öffnen (englisch: *Experimental*).
-3. Unter **Custom Plugin Repositories** (benutzerdefinierte Plugin-Repositories) diese Adresse in das leere Feld einfügen:
+## Installieren
+
+1. Im Spiel `/xlsettings` eingeben
+2. Reiter **Experimentell** (bzw. *Experimental*) aufmachen
+3. Bei **Custom Plugin Repositories** das hier reinkopieren:
    ```
    https://raw.githubusercontent.com/Sheyssu/Glamfastic/main/repo.json
    ```
-4. Auf das **+** klicken, dann unten auf **Speichern**.
-5. `/xlplugins` öffnen, nach **Glamfastic** suchen und **Installieren** klicken.
+4. Aufs **+** klicken und unten **Speichern**
+5. `/xlplugins` öffnen, nach **Glamfastic** suchen und installieren
 
-Updates kommen danach automatisch über Dalamud.
+Updates kommen dann ganz normal über Dalamud.
 
-## Benutzung
+## So geht's
 
-- `/glamfastic` oder `/gf` öffnet das Fenster.
-- `/glamfastic <Name>` wendet ein Outfit direkt an, z. B. `/gf Sommerkleid`. Das geht auch in Makros.
-- **Neues Outfit** anlegen, Name, Collection und Design auswählen. Mit dem Pfeil-Knopf neben der Collection übernimmst du die Collection, die gerade auf deinem Charakter aktiv ist.
-- **Foto aufnehmen**: Ein Rahmen erscheint auf dem Bildschirm. Richte die Kamera mit der Maus aus und klicke auf **Auslösen**. Nach dem Countdown wird das Spiel-UI kurz ausgeblendet und das Bild gespeichert. Plugin-Fenster sind auf dem Foto nie zu sehen.
-- Rechtsklick auf ein Outfit öffnet ein kleines Menü. Löschen geht mit **Strg + Klick**, damit nichts aus Versehen verschwindet.
+- `/gf` (oder `/glamfastic`) macht das Fenster auf
+- **Neues Outfit** klicken, Namen eingeben, Collection und Design auswählen
+- Der kleine Pfeil neben der Collection nimmt einfach die, die gerade bei dir aktiv ist
+- Doppelklick aufs Bild oder **Outfit anwenden**, fertig
+- `/gf Name` zieht dir das Outfit direkt an, z. B. `/gf Sommerkleid`. Geht auch in Makros
+- Rechtsklick auf ein Outfit gibt ein kleines Menü
+- Löschen nur mit **Strg + Klick**, damit nicht aus Versehen was weg ist
 
-Die Fotos liegen als PNG im Plugin-Ordner (Einstellungen → „Foto-Ordner öffnen“).
+### Fotos
 
-## Einstellungen
+Klick auf **Foto aufnehmen**, dann kommt ein Rahmen. Kamera mit der Maus so hinschieben, wie du's haben willst, und **Auslösen** drücken. Nach dem Countdown wird das Spiel-UI kurz ausgeblendet und das Bild gespeichert. Plugin-Fenster sind nie mit drauf.
 
-- **Collection setzen für „Your Character“** (Standard): gilt für jeden Charakter, mit dem du eingeloggt bist.
-- **Nur aktueller Charakter**: legt in Penumbra eine individuelle Zuweisung für den eingeloggten Charakter an. Das brauchst du, wenn dein Charakter in Penumbra schon eine eigene Zuweisung hat, denn die hat Vorrang vor „Your Character“.
+Die Bilder liegen als PNG im Plugin-Ordner, den findest du unter Einstellungen → **Foto-Ordner öffnen**.
 
-## Für Entwickler
+## Gut zu wissen
 
-Bei jedem Push auf `main` baut GitHub Actions das Plugin, erstellt ein Release und aktualisiert `repo.json`.
-Lokal bauen: .NET 10 SDK installieren, dann `dotnet build -c Release` (Dalamud muss über XIVLauncher installiert sein oder `DALAMUD_HOME` auf einen Dalamud-Ordner zeigen).
+Standardmäßig wird die Collection auf **Your Character** gesetzt, das gilt dann für jeden Charakter. Wenn dein Charakter in Penumbra aber schon eine eigene Zuweisung hat, gewinnt die. Dann stell in den Einstellungen auf **Nur aktueller Charakter** um.
+
+## Selber bauen
+
+Musst du eigentlich nicht, bei jedem Push auf `main` baut GitHub das Plugin automatisch und aktualisiert die `repo.json`.
+
+Falls doch: .NET 10 SDK installieren und `dotnet build -c Release`. Dalamud muss über XIVLauncher installiert sein oder `DALAMUD_HOME` auf einen Dalamud-Ordner zeigen.
