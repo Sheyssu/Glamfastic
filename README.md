@@ -43,7 +43,7 @@ The pictures are saved as PNGs in the plugin folder, you can find it under Setti
 
 ## Good to know
 
-By default the collection is set on **Your Character**, so it works for every character. If your character already has its own assignment in Penumbra though, that one wins. In that case switch to **Only the character you're logged in with** in the settings.
+When you apply an outfit, the collection also gets selected in Penumbra's own window, and Glamfastic makes sure it really ends up on your character. If your character has its own assignment in Penumbra, that one gets changed, otherwise **Your Character** is used. Works for every character you log in with. You can change this in the settings if you want.
 
 ## Building it yourself
 

@@ -33,7 +33,7 @@ public sealed class OutfitService
             }
             else
             {
-                var error = plugin.Penumbra.SetCollection(collectionId, Plugin.Config.CollectionTarget);
+                var error = plugin.Penumbra.SetCollection(collectionId, Plugin.Config.CollectionTarget, Plugin.Config.SelectInPenumbraWindow);
                 if (error != null)
                 {
                     errors.Add(error);

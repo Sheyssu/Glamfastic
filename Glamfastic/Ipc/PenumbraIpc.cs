@@ -86,25 +86,73 @@ public sealed class PenumbraIpc
     }
 
     /// <summary>Sets the collection. Returns null on success, otherwise an error message.</summary>
-    public string? SetCollection(Guid collectionId, CollectionTarget target)
+    public string? SetCollection(Guid collectionId, CollectionTarget target, bool selectInPenumbraWindow)
     {
         try
         {
-            PenumbraApiEc ec;
-            if (target == CollectionTarget.YourCharacter)
-                (ec, _) = setCollection.Invoke(ApiCollectionType.Yourself, collectionId, true, false);
-            else
-                (ec, _) = setCollectionForObject.Invoke(0, collectionId, true, false);
+            if (selectInPenumbraWindow)
+            {
+                // "Current" is the collection Penumbra's own window shows as selected.
+                var (currentEc, _) = setCollection.Invoke(ApiCollectionType.Current, collectionId, true, false);
+                if (!Ok(currentEc))
+                    Plugin.Log.Warning($"Penumbra: could not select collection in Penumbra's window: {currentEc}");
+            }
 
-            return ec is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged
-                ? null
-                : $"Penumbra says: {ec}";
+            PenumbraApiEc ec;
+            switch (target)
+            {
+                case CollectionTarget.YourCharacter:
+                    (ec, _) = setCollection.Invoke(ApiCollectionType.Yourself, collectionId, true, false);
+                    break;
+                case CollectionTarget.CurrentCharacterOnly:
+                    (ec, _) = setCollectionForObject.Invoke(0, collectionId, true, false);
+                    break;
+                default:
+                    ec = SetAutomatic(collectionId);
+                    break;
+            }
+
+            if (!Ok(ec))
+                return $"Penumbra says: {ec}";
+
+            var effective = getCollectionForObject.Invoke(0);
+            if (effective.ObjectValid && effective.EffectiveCollection.Id != collectionId)
+                return $"Penumbra still uses \"{effective.EffectiveCollection.Name}\" on your character. "
+                     + "Something else in Penumbra has priority – try \"Automatic\" in the settings.";
+
+            return null;
         }
         catch (Exception ex)
         {
             Plugin.Log.Warning(ex, "Penumbra: could not set collection.");
             return "Penumbra is not reachable.";
         }
+    }
+
+    private static bool Ok(PenumbraApiEc ec) => ec is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged;
+
+    /// <summary>
+    /// Puts the collection wherever it really takes effect for your character:
+    /// your individual assignment if you have one, otherwise "Your Character".
+    /// If something still overrides it afterwards, an individual assignment is created.
+    /// </summary>
+    private PenumbraApiEc SetAutomatic(Guid collectionId)
+    {
+        var before = getCollectionForObject.Invoke(0);
+        PenumbraApiEc ec;
+        if (before.ObjectValid && before.IndividualSet)
+            (ec, _) = setCollectionForObject.Invoke(0, collectionId, true, false);
+        else
+            (ec, _) = setCollection.Invoke(ApiCollectionType.Yourself, collectionId, true, false);
+
+        if (!Ok(ec))
+            return ec;
+
+        var after = getCollectionForObject.Invoke(0);
+        if (after.ObjectValid && after.EffectiveCollection.Id != collectionId)
+            (ec, _) = setCollectionForObject.Invoke(0, collectionId, true, false);
+
+        return ec;
     }
 
     public void RedrawPlayer()

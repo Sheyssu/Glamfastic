@@ -52,6 +52,14 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin()
     {
         Config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        if (Config.Version < 2)
+        {
+            // v2: switching collections now defaults to the automatic mode.
+            Config.CollectionTarget = CollectionTarget.Automatic;
+            Config.SelectInPenumbraWindow = true;
+            Config.Version = 2;
+            Config.Save();
+        }
 
         Penumbra = new PenumbraIpc(PluginInterface);
         Glamourer = new GlamourerIpc(PluginInterface);

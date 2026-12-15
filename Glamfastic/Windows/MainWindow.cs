@@ -579,14 +579,22 @@ public sealed class MainWindow : Window
 
         ImGui.TextUnformatted("Set the Penumbra collection for:");
         var target = (int)cfg.CollectionTarget;
-        if (ImGui.RadioButton("\"Your Character\" (works for whatever character you're logged in with)", ref target, 0)
-            | ImGui.RadioButton("Only the character you're logged in with right now (individual assignment)", ref target, 1))
+        if (ImGui.RadioButton("Automatic (recommended) – makes sure it actually lands on your character", ref target, (int)CollectionTarget.Automatic)
+            | ImGui.RadioButton("\"Your Character\" only", ref target, (int)CollectionTarget.YourCharacter)
+            | ImGui.RadioButton("Only the character you're logged in with right now (individual assignment)", ref target, (int)CollectionTarget.CurrentCharacterOnly))
         {
             cfg.CollectionTarget = (CollectionTarget)target;
             cfg.Save();
         }
 
-        ImGui.TextColored(Grey, "Heads up: if your character already has its own individual assignment in Penumbra,\nthat one wins over \"Your Character\". Pick the second option then.");
+        ImGui.TextColored(Grey, "Automatic uses your character's own assignment in Penumbra if it has one,\notherwise \"Your Character\".");
+
+        var selectInWindow = cfg.SelectInPenumbraWindow;
+        if (ImGui.Checkbox("Also select the collection in Penumbra's window", ref selectInWindow))
+        {
+            cfg.SelectInPenumbraWindow = selectInWindow;
+            cfg.Save();
+        }
 
         ImGui.Spacing();
         var redraw = cfg.RedrawAfterCollectionChange;

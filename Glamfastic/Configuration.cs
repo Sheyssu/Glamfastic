@@ -25,11 +25,18 @@ public sealed class Outfit
 
 public enum CollectionTarget
 {
+    /// <summary>
+    /// Makes sure the collection actually ends up on your character: uses your character's individual
+    /// assignment if it has one, otherwise "Your Character", and falls back to an individual assignment
+    /// if something else still wins.
+    /// </summary>
+    Automatic = 2,
+
     /// <summary>Penumbra's "Your Character" assignment – works for whatever character you are logged in with.</summary>
-    YourCharacter,
+    YourCharacter = 0,
 
     /// <summary>Individual assignment for the currently logged-in character only.</summary>
-    CurrentCharacterOnly,
+    CurrentCharacterOnly = 1,
 }
 
 public enum PhotoFormat
@@ -43,11 +50,14 @@ public enum PhotoFormat
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
 
     public List<Outfit> Outfits { get; set; } = new();
 
-    public CollectionTarget CollectionTarget { get; set; } = CollectionTarget.YourCharacter;
+    public CollectionTarget CollectionTarget { get; set; } = CollectionTarget.Automatic;
+
+    /// <summary>Also select the collection in Penumbra's own window (its "Current" collection).</summary>
+    public bool SelectInPenumbraWindow { get; set; } = true;
     public bool RedrawAfterCollectionChange { get; set; } = true;
     public bool CloseWindowAfterApply { get; set; } = false;
 
