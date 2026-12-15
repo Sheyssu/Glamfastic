@@ -52,7 +52,7 @@ The pictures are saved as PNGs in the plugin folder, you can find it under Setti
 
 When you apply an outfit, the collection also gets selected in Penumbra's own window, and Glamfastic makes sure it really ends up on your character. If your character has its own assignment in Penumbra, that one gets changed, otherwise **Your Character** is used. Works for every character you log in with. You can change this in the settings if you want.
 
-If an outfit has a Customize+ profile, that profile gets turned on and the profiles of your other outfits get turned off, so switching outfits switches profiles too. If the profile isn't set up for your character yet, your character gets added to it.
+If an entry has a Customize+ profile, that profile gets turned on and every other profile on your character gets turned off, so switching really switches. Pick **Turn Customize+ off** if an entry should switch Customize+ off, or hit the power button next to it to do that right away. If the profile isn't set up for your character yet, your character gets added to it.
 
 Same idea for the rest: the title (pick one of the titles you set up in Honorific) shows on your character (outfits without one bring your normal title back), heels use the setup you saved with **Save current heels**, and the outfit's Moodles get added while the ones from your other outfits get removed.
 

@@ -25,7 +25,7 @@ public sealed class OutfitService
         if (Plugin.ObjectTable.LocalPlayer == null)
             return new ApplyResult(false, "You're not logged in with a character.");
 
-        if (outfit.CollectionId == null && outfit.DesignId == null && outfit.ProfileId == null
+        if (outfit.CollectionId == null && outfit.DesignId == null && outfit.ProfileId == null && !outfit.ProfileOff
             && outfit.Title.Length == 0 && outfit.HeelsData == null && outfit.MoodleId == null)
             return new ApplyResult(false, $"\"{outfit.Name}\" doesn't have anything set up yet.");
 
@@ -78,7 +78,7 @@ public sealed class OutfitService
             }
         }
 
-        if (outfit.ProfileId is { } profileId)
+        if (outfit.ProfileId != null || outfit.ProfileOff)
         {
             if (!plugin.CustomizePlus.Available)
             {
@@ -87,15 +87,15 @@ public sealed class OutfitService
             else
             {
                 var player = Plugin.ObjectTable.LocalPlayer!;
-                var otherProfiles = Plugin.Config.Outfits
-                    .Where(o => o.ProfileId != null && o.ProfileId != profileId)
-                    .Select(o => o.ProfileId!.Value);
-                var error = plugin.CustomizePlus.ApplyProfile(
-                    profileId, otherProfiles, player.Name.TextValue, (ushort)player.HomeWorld.RowId);
+                var name = player.Name.TextValue;
+                var world = (ushort)player.HomeWorld.RowId;
+                var error = outfit.ProfileId is { } profileId
+                    ? plugin.CustomizePlus.ApplyProfile(profileId, name, world)
+                    : plugin.CustomizePlus.TurnOff(name, world);
                 if (error != null)
                     errors.Add(error);
                 else
-                    done.Add($"Customize+ \"{outfit.ProfileName}\"");
+                    done.Add(outfit.ProfileId != null ? $"Customize+ \"{outfit.ProfileName}\"" : "Customize+ off");
             }
         }
 

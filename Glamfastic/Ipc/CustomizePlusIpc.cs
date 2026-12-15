@@ -76,11 +76,11 @@ public sealed class CustomizePlusIpc
     }
 
     /// <summary>
-    /// Turns the profile on for your character. Profiles of other outfits get turned off first, so
-    /// switching outfits switches profiles. If the profile isn't assigned to your character yet,
-    /// your character gets added to it. Returns null on success, otherwise an error message.
+    /// Turns the profile on for your character and every other profile that affects your character off,
+    /// so switching really switches. If the profile isn't assigned to your character yet, your character
+    /// gets added to it. Returns null on success, otherwise an error message.
     /// </summary>
-    public string? ApplyProfile(Guid profileId, IEnumerable<Guid> otherOutfitProfiles, string playerName, ushort homeWorld)
+    public string? ApplyProfile(Guid profileId, string playerName, ushort homeWorld)
     {
         try
         {
@@ -89,14 +89,11 @@ public sealed class CustomizePlusIpc
             if (profile == null)
                 return "That Customize+ profile doesn't exist anymore.";
 
-            var others = otherOutfitProfiles.Where(id => id != profileId).ToHashSet();
-            foreach (var other in profiles.Where(p => p.Enabled && others.Contains(p.Id)))
+            // Everything else that's on for this character goes off first.
+            foreach (var other in profiles.Where(p => p.Id != profileId && p.Enabled && IsForPlayer(p, playerName, homeWorld)))
                 disableProfile.InvokeFunc(other.Id);
 
-            var assigned = profile.Characters.Any(c =>
-                string.Equals(c.Name, playerName, StringComparison.OrdinalIgnoreCase)
-                && (c.WorldId == homeWorld || c.WorldId == ushort.MaxValue));
-            if (!assigned)
+            if (!IsForPlayer(profile, playerName, homeWorld))
             {
                 var addResult = addPlayerCharacter.InvokeFunc(profileId, playerName, homeWorld);
                 if (addResult is not (Success or InvalidArgument))
@@ -109,17 +106,16 @@ public sealed class CustomizePlusIpc
                     ? "That Customize+ profile doesn't exist anymore."
                     : $"Customize+ says: error {result}";
 
-            var (activeResult, activeId) = getActiveProfile.InvokeFunc(0);
-            if (activeResult == Success && activeId is { } id && id != profileId)
+            // Anything still winning over it (e.g. a profile set up in a way we can't see) gets turned off too.
+            for (var i = 0; i < 5; i++)
             {
-                var name = profiles.FirstOrDefault(p => p.Id == id)?.Name ?? "another profile";
-                return $"Customize+ still uses \"{name}\" on your character (it has a higher priority).";
+                var (activeResult, activeId) = getActiveProfile.InvokeFunc(0);
+                if (activeResult != Success || activeId is not { } id || id == profileId)
+                    return null;
+                disableProfile.InvokeFunc(id);
             }
 
-            if (activeResult == InvalidCharacter)
-                Plugin.Log.Debug("Customize+: could not check the active profile (invalid character).");
-
-            return null;
+            return "Another Customize+ profile keeps overriding this one.";
         }
         catch (Exception ex)
         {
@@ -127,4 +123,34 @@ public sealed class CustomizePlusIpc
             return "Customize+ is not reachable.";
         }
     }
+
+    /// <summary>Turns off every Customize+ profile that affects your character.</summary>
+    public string? TurnOff(string playerName, ushort homeWorld)
+    {
+        try
+        {
+            foreach (var p in GetProfiles().Where(p => p.Enabled && IsForPlayer(p, playerName, homeWorld)))
+                disableProfile.InvokeFunc(p.Id);
+
+            for (var i = 0; i < 5; i++)
+            {
+                var (activeResult, activeId) = getActiveProfile.InvokeFunc(0);
+                if (activeResult != Success || activeId is not { } id)
+                    return null;
+                disableProfile.InvokeFunc(id);
+            }
+
+            return "Customize+ still has a profile on your character.";
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Customize+: could not turn off profiles.");
+            return "Customize+ is not reachable.";
+        }
+    }
+
+    private static bool IsForPlayer(Profile profile, string playerName, ushort homeWorld)
+        => profile.Characters.Any(c =>
+            string.Equals(c.Name, playerName, StringComparison.OrdinalIgnoreCase)
+            && (c.WorldId == homeWorld || c.WorldId == ushort.MaxValue));
 }

@@ -427,7 +427,7 @@ public sealed class MainWindow : Window
                      (outfit.MoodleId != null, FontAwesomeIcon.Smile),
                      (outfit.HeelsData != null, FontAwesomeIcon.ShoePrints),
                      (outfit.Title.Length > 0, FontAwesomeIcon.Crown),
-                     (outfit.ProfileId != null, FontAwesomeIcon.User),
+                     (outfit.ProfileId != null || outfit.ProfileOff, FontAwesomeIcon.User),
                      (outfit.DesignId != null, FontAwesomeIcon.Tshirt),
                      (outfit.CollectionId != null, FontAwesomeIcon.LayerGroup),
                  })
@@ -596,14 +596,40 @@ public sealed class MainWindow : Window
         if (!outfitsTab)
         {
             FieldLabel(FontAwesomeIcon.User, "Customize+", labelWidth);
-            DrawPicker("profile", outfit.ProfileId, outfit.ProfileName, -1,
+            var powerWidth = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X;
+            DrawPicker("profile", outfit.ProfileId, outfit.ProfileName, -powerWidth,
                 plugin.CustomizePlus.Available, "Customize+",
                 () => profiles = plugin.CustomizePlus.GetProfiles().ToDictionary(p => p.Id, p => p.Name), () => profiles,
                 (id, n) =>
                 {
                     outfit.ProfileId = id;
                     outfit.ProfileName = n;
+                    outfit.ProfileOff = false;
+                },
+                offLabel: "Turn Customize+ off",
+                isOff: outfit.ProfileOff,
+                setOff: () =>
+                {
+                    outfit.ProfileId = null;
+                    outfit.ProfileName = string.Empty;
+                    outfit.ProfileOff = true;
                 });
+            ImGui.SameLine();
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Bad with { W = 0.5f });
+            if (ImGuiComponents.IconButton("##cplusoff", FontAwesomeIcon.PowerOff))
+            {
+                var player = Plugin.ObjectTable.LocalPlayer;
+                if (player == null || !plugin.CustomizePlus.Available)
+                    SetStatus("Customize+ is not loaded.", true);
+                else if (plugin.CustomizePlus.TurnOff(player.Name.TextValue, (ushort)player.HomeWorld.RowId) is { } error)
+                    SetStatus(error, true);
+                else
+                    SetStatus("Customize+ is off on your character.", false);
+            }
+
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Turn Customize+ off on your character right now");
 
             DrawExtras(outfit, labelWidth);
         }
@@ -792,9 +818,12 @@ public sealed class MainWindow : Window
     /// <summary>Searchable dropdown for collections, designs and profiles.</summary>
     private void DrawPicker(
         string id, Guid? currentId, string currentName, float width, bool available, string pluginName,
-        Action refresh, Func<Dictionary<Guid, string>> items, Action<Guid?, string> set)
+        Action refresh, Func<Dictionary<Guid, string>> items, Action<Guid?, string> set,
+        string? offLabel = null, bool isOff = false, Action? setOff = null)
     {
-        var preview = currentId == null ? "(none)" : currentName.Length > 0 ? currentName : currentId.Value.ToString();
+        var preview = isOff && offLabel != null ? offLabel
+            : currentId == null ? "(none)"
+            : currentName.Length > 0 ? currentName : currentId.Value.ToString();
         ImGui.SetNextItemWidth(width);
         if (!ImGui.BeginCombo($"##{id}", preview, ImGuiComboFlags.HeightLarge))
             return;
@@ -810,9 +839,15 @@ public sealed class MainWindow : Window
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##filter", "Search …", ref comboFilter, 100);
 
-        if (ImGui.Selectable("(none)", currentId == null))
+        if (ImGui.Selectable("(none)", currentId == null && !isOff))
         {
             set(null, string.Empty);
+            Plugin.Config.Save();
+        }
+
+        if (offLabel != null && setOff != null && ImGui.Selectable(offLabel, isOff))
+        {
+            setOff();
             Plugin.Config.Save();
         }
 
@@ -847,6 +882,7 @@ public sealed class MainWindow : Window
             DesignName = outfit.DesignName,
             ProfileId = outfit.ProfileId,
             ProfileName = outfit.ProfileName,
+            ProfileOff = outfit.ProfileOff,
             Title = outfit.Title,
             TitleIsPrefix = outfit.TitleIsPrefix,
             TitleJson = outfit.TitleJson,
@@ -923,7 +959,8 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
         ImGui.Spacing();
         Theme.SectionTitle(FontAwesomeIcon.User, "Customize+");
-        ImGui.TextWrapped("When an outfit has a Customize+ profile, that profile gets turned on and the profiles of your other outfits get turned off. "
+        ImGui.TextWrapped("When an entry has a Customize+ profile, that profile gets turned on and every other profile on your character gets turned off. "
+                          + "Pick \"Turn Customize+ off\" to have an entry switch Customize+ off, or use the power button to do it right away. "
                           + "If the profile isn't assigned to your character yet, your character is added to it.");
 
         ImGui.Spacing();

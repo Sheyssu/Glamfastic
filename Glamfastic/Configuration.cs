@@ -21,6 +21,8 @@ public sealed class Outfit
 
     public Guid? ProfileId { get; set; }
     public string ProfileName { get; set; } = string.Empty;
+    /// <summary>Applying this entry turns Customize+ off for your character.</summary>
+    public bool ProfileOff { get; set; }
 
     /// <summary>Honorific title. Empty = don't touch the title.</summary>
     public string Title { get; set; } = string.Empty;
