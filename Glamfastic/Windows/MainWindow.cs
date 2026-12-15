@@ -302,7 +302,7 @@ public sealed class MainWindow : Window
         var start = ImGui.GetCursorScreenPos();
         var center = start + new Vector2(avail.X / 2f, avail.Y * 0.38f);
         var draw = ImGui.GetWindowDrawList();
-        Theme.DrawIcon(draw, icon, center, Theme.U32(Theme.AccentSoft with { W = 0.6f }), 3f);
+        Theme.DrawIcon(draw, icon, center, Theme.U32(Theme.AccentSoft with { W = 0.6f }), big: true);
 
         var titleSize = ImGui.CalcTextSize(title);
         draw.AddText(center + new Vector2(-titleSize.X / 2f, Theme.Scale(40)), Theme.U32(new Vector4(0.92f, 0.9f, 0.95f, 1f)), title);
@@ -367,11 +367,24 @@ public sealed class MainWindow : Window
         }
     }
 
-    private void DrawCard(Outfit outfit, Vector2 size)
+    /// <summary>Picture height for a given width: follows the photo so it's never cut off.</summary>
+    private static float PictureHeight(Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? wrap, float width)
+    {
+        if (wrap == null || wrap.Width == 0)
+            return width * 4f / 3f;
+        return Math.Clamp(width * wrap.Height / wrap.Width, width * 0.5f, width * 2.2f);
+    }
+
+    private void DrawCard(Outfit outfit, Vector2 baseSize)
     {
         var draw = ImGui.GetWindowDrawList();
+        var wrap = GetImage(outfit);
+        var pictureHeight = PictureHeight(wrap, baseSize.X);
+        var barHeight = ImGui.GetTextLineHeight() + Theme.Scale(10);
+        var size = new Vector2(baseSize.X, pictureHeight + barHeight);
         var min = ImGui.GetCursorScreenPos();
         var max = min + size;
+        var pictureMax = new Vector2(max.X, min.Y + pictureHeight);
         const float rounding = 8f;
 
         var clicked = ImGui.InvisibleButton($"##card_{outfit.Id}", size);
@@ -392,28 +405,22 @@ public sealed class MainWindow : Window
             ImGui.EndPopup();
         }
 
-        // Picture (or placeholder)
+        // Card background + picture (the whole photo, sized to fit exactly)
         draw.AddRectFilled(min, max, Theme.U32(new Vector4(1f, 1f, 1f, 0.05f)), rounding);
-        var wrap = GetImage(outfit);
         if (wrap != null)
-        {
-            Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, max, rounding);
-        }
+            Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, pictureMax, rounding, ImDrawFlags.RoundCornersTop);
         else
-        {
-            Theme.DrawIcon(draw, FontAwesomeIcon.Camera, min + size / 2f - new Vector2(0, Theme.Scale(10)), Theme.U32(Theme.Muted with { W = 0.5f }), 2f);
-        }
+            Theme.DrawIcon(draw, FontAwesomeIcon.Camera, min + new Vector2(baseSize.X / 2f, pictureHeight / 2f), Theme.U32(Theme.Muted with { W = 0.5f }), big: true);
 
-        // Name bar
-        var barHeight = ImGui.GetTextLineHeight() + Theme.Scale(10);
-        var barMin = new Vector2(min.X, max.Y - barHeight);
-        draw.AddRectFilled(barMin, max, Theme.U32(new Vector4(0.05f, 0.04f, 0.07f, 0.78f)), rounding, ImDrawFlags.RoundCornersBottom);
+        // Name below the picture, so nothing covers the photo
+        var barMin = new Vector2(min.X, pictureMax.Y);
+        draw.AddRectFilled(barMin, max, Theme.U32(new Vector4(0.05f, 0.04f, 0.07f, 0.85f)), rounding, ImDrawFlags.RoundCornersBottom);
         var name = Theme.Ellipsize(outfit.Name, size.X - Theme.Scale(12));
         var nameSize = ImGui.CalcTextSize(name);
         draw.AddText(new Vector2(min.X + (size.X - nameSize.X) / 2f, barMin.Y + (barHeight - nameSize.Y) / 2f), 0xFFFFFFFF, name);
 
         // Little badges for what's linked
-        var badgeRadius = Theme.Scale(10);
+        var badgeRadius = ImGui.GetFontSize() * 0.75f;
         var badgePos = new Vector2(max.X - badgeRadius - 5, min.Y + badgeRadius + 5);
         foreach (var (set, icon) in new[]
                  {
@@ -427,8 +434,8 @@ public sealed class MainWindow : Window
         {
             if (!set)
                 continue;
-            draw.AddCircleFilled(badgePos, badgeRadius, Theme.U32(new Vector4(0.08f, 0.06f, 0.1f, 0.8f)));
-            Theme.DrawIcon(draw, icon, badgePos, Theme.U32(Theme.Accent), 0.7f);
+            draw.AddCircleFilled(badgePos, badgeRadius, Theme.U32(new Vector4(0.08f, 0.06f, 0.1f, 0.85f)));
+            Theme.DrawIcon(draw, icon, badgePos, Theme.U32(Theme.Accent));
             badgePos.X -= badgeRadius * 2 + 3;
         }
 
@@ -436,10 +443,10 @@ public sealed class MainWindow : Window
         var selected = outfit.Id == selectedId;
         if (hovered)
         {
-            draw.AddRectFilled(min, barMin, Theme.U32(new Vector4(0f, 0f, 0f, 0.25f)), rounding, ImDrawFlags.RoundCornersTop);
-            var center = min + new Vector2(size.X / 2f, (barMin.Y - min.Y) / 2f);
+            draw.AddRectFilled(min, pictureMax, Theme.U32(new Vector4(0f, 0f, 0f, 0.25f)), rounding, ImDrawFlags.RoundCornersTop);
+            var center = min + new Vector2(size.X / 2f, pictureHeight / 2f);
             draw.AddCircleFilled(center, Theme.Scale(20), Theme.U32(Theme.AccentDark with { W = 0.9f }));
-            Theme.DrawIcon(draw, FontAwesomeIcon.Play, center + new Vector2(2, 0), 0xFFFFFFFF, 1.1f);
+            Theme.DrawIcon(draw, FontAwesomeIcon.Play, center + new Vector2(1, 0), 0xFFFFFFFF);
             ImGui.SetTooltip($"{outfit.Name}\n\nDouble-click to apply · Right-click for more");
         }
 
@@ -482,37 +489,39 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip("Click to rename");
         ImGui.SetWindowFontScale(1f);
 
-        // Preview
-        var previewSize = new Vector2(width, Math.Min(width * 4f / 3f, Theme.Scale(300)));
-        var min = ImGui.GetCursorScreenPos();
+        // Preview: sized to the photo, so the whole picture shows and there's no border.
+        var wrap = GetImage(outfit);
+        var maxPreviewHeight = Theme.Scale(380);
+        var previewSize = new Vector2(width, PictureHeight(wrap, width));
+        if (previewSize.Y > maxPreviewHeight)
+            previewSize = new Vector2(previewSize.X * maxPreviewHeight / previewSize.Y, maxPreviewHeight);
+        var start = ImGui.GetCursorScreenPos();
+        var min = start + new Vector2((width - previewSize.X) / 2f, 0);
         var max = min + previewSize;
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(min, max, Theme.U32(new Vector4(0f, 0f, 0f, 0.25f)), 8f);
-        var wrap = GetImage(outfit);
         if (wrap != null)
         {
             Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, max, 8f);
         }
         else
         {
-            Theme.DrawIcon(draw, FontAwesomeIcon.Camera, min + previewSize / 2f - new Vector2(0, Theme.Scale(14)), Theme.U32(Theme.Muted with { W = 0.5f }), 2.4f);
+            draw.AddRectFilled(min, max, Theme.U32(new Vector4(0f, 0f, 0f, 0.25f)), 8f);
+            Theme.DrawIcon(draw, FontAwesomeIcon.Camera, min + previewSize / 2f - new Vector2(0, Theme.Scale(14)), Theme.U32(Theme.Muted with { W = 0.5f }), big: true);
             const string hint = "No photo yet";
             var hs = ImGui.CalcTextSize(hint);
             draw.AddText(min + new Vector2((previewSize.X - hs.X) / 2f, previewSize.Y / 2f + Theme.Scale(16)), Theme.U32(Theme.Muted), hint);
         }
 
-        // Buttons on top of the picture
-        var cursorAfter = new Vector2(ImGui.GetCursorPosX(), ImGui.GetCursorPosY() + previewSize.Y + ImGui.GetStyle().ItemSpacing.Y);
-        var pad = Theme.Scale(8);
+        ImGui.Dummy(new Vector2(width, previewSize.Y));
+
+        // Photo buttons below the picture, so they don't cover it
         var photoLabel = wrap == null ? "Take photo" : "New photo";
-        var photoWidth = ImGui.CalcTextSize(photoLabel).X + Theme.Scale(24);
-        ImGui.SetCursorScreenPos(new Vector2(max.X - photoWidth - pad, max.Y - ImGui.GetFrameHeight() - pad));
-        if (Theme.AccentButton(photoLabel, new Vector2(photoWidth, ImGui.GetFrameHeight())))
+        if (Theme.AccentButton(photoLabel, new Vector2(ImGui.CalcTextSize(photoLabel).X + Theme.Scale(24), ImGui.GetFrameHeight())))
             plugin.Camera.Begin(outfit);
 
         if (ImagePath(outfit) is { } imagePath)
         {
-            ImGui.SetCursorScreenPos(new Vector2(min.X + pad, max.Y - ImGui.GetFrameHeight() - pad));
+            ImGui.SameLine();
             if (ImGuiComponents.IconButton("##openphoto", FontAwesomeIcon.FolderOpen))
                 OpenInExplorer(imagePath);
             if (ImGui.IsItemHovered())
@@ -529,7 +538,6 @@ public sealed class MainWindow : Window
                 ImGui.SetTooltip("Remove photo (hold Ctrl and click)");
         }
 
-        ImGui.SetCursorPos(cursorAfter);
         ImGui.Spacing();
 
         // Fields

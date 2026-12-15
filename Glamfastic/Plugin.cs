@@ -91,6 +91,7 @@ public sealed class Plugin : IDalamudPlugin
         Outfits = new OutfitService(this);
         Camera = new CameraService(this);
 
+        Windows.Theme.Init();
         MainWindow = new MainWindow(this);
         CameraWindow = new CameraWindow(this);
         FrameWindow = new FrameWindow(this);
@@ -122,6 +123,7 @@ public sealed class Plugin : IDalamudPlugin
 
         Camera.Dispose();
         WindowSystem.RemoveAllWindows();
+        Windows.Theme.Dispose();
     }
 
     public void ToggleMainUi() => MainWindow.Toggle();

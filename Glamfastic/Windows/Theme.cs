@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.ManagedFontAtlas;
 
 namespace Glamfastic.Windows;
 
@@ -59,14 +60,31 @@ public static class Theme
 
     public static uint U32(Vector4 color) => ImGui.GetColorU32(color);
 
-    /// <summary>Draws a FontAwesome icon centered on a point.</summary>
-    public static void DrawIcon(ImDrawListPtr draw, FontAwesomeIcon icon, Vector2 center, uint color, float scale = 1f)
+    private static Dalamud.Interface.ManagedFontAtlas.IFontHandle? bigIcons;
+
+    /// <summary>Builds a large icon font, so big icons are drawn sharp instead of scaled up.</summary>
+    public static void Init()
     {
-        using (Plugin.PluginInterface.UiBuilder.IconFontHandle.Push())
+        bigIcons = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e =>
+            e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new Dalamud.Interface.ManagedFontAtlas.SafeFontConfig { SizePx = 40 })));
+    }
+
+    public static void Dispose()
+    {
+        bigIcons?.Dispose();
+        bigIcons = null;
+    }
+
+    /// <summary>Draws a FontAwesome icon centered on a point, always at the font's own size (sharp).</summary>
+    public static void DrawIcon(ImDrawListPtr draw, FontAwesomeIcon icon, Vector2 center, uint color, bool big = false)
+    {
+        var handle = big && bigIcons is { Available: true } ? bigIcons : Plugin.PluginInterface.UiBuilder.IconFontHandle;
+        using (handle.Push())
         {
             var text = icon.ToIconString();
-            var size = ImGui.CalcTextSize(text) * scale;
-            draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * scale, center - size / 2f, color, text);
+            var size = ImGui.CalcTextSize(text);
+            var pos = center - size / 2f;
+            draw.AddText(new Vector2(MathF.Round(pos.X), MathF.Round(pos.Y)), color, text);
         }
     }
 
@@ -110,7 +128,7 @@ public static class Theme
     }
 
     /// <summary>Draws an image so it fills the whole area (cropping the edges if needed).</summary>
-    public static void ImageCover(ImDrawListPtr draw, ImTextureID texture, Vector2 imageSize, Vector2 min, Vector2 max, float rounding)
+    public static void ImageCover(ImDrawListPtr draw, ImTextureID texture, Vector2 imageSize, Vector2 min, Vector2 max, float rounding, ImDrawFlags flags = ImDrawFlags.RoundCornersAll)
     {
         var area = max - min;
         var imageAspect = imageSize.X / imageSize.Y;
@@ -129,7 +147,7 @@ public static class Theme
             uv1.Y = 1 - uv0.Y;
         }
 
-        draw.AddImageRounded(texture, min, max, uv0, uv1, 0xFFFFFFFF, rounding);
+        draw.AddImageRounded(texture, min, max, uv0, uv1, 0xFFFFFFFF, rounding, flags);
     }
 
     /// <summary>Section title with an icon.</summary>
