@@ -457,10 +457,8 @@ public sealed class MainWindow : Window
 
     private static string? ImagePath(Outfit outfit)
     {
-        if (string.IsNullOrEmpty(outfit.ImageFile))
-            return null;
-        var path = Path.Combine(Plugin.PhotoDirectory, outfit.ImageFile);
-        return File.Exists(path) ? path : null;
+        var path = CameraService.PhotoPath(outfit.ImageFile);
+        return path != null && File.Exists(path) ? path : null;
     }
 
     // ---------------------------------------------------------------- Details

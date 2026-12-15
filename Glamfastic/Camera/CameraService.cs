@@ -226,7 +226,7 @@ public sealed class CameraService : IDisposable
         catch (Exception ex)
         {
             Plugin.Log.Error(ex, "Glamfastic: could not take photo.");
-            Plugin.ChatGui.PrintError("[Glamfastic] Couldn't take the photo: " + ex.Message);
+            Plugin.ChatGui.PrintError("[Glamfastic] Couldn't take the photo. Details are in the Dalamud log (/xllog).");
         }
         finally
         {
@@ -280,14 +280,22 @@ public sealed class CameraService : IDisposable
         Plugin.ChatGui.Print($"[Glamfastic] Saved photo for \"{outfit.Name}\".");
     }
 
+    /// <summary>
+    /// Full path of a photo inside the photo folder. Only the bare file name is used, so a saved
+    /// value can never point outside the photo folder. Returns null if there is no usable name.
+    /// </summary>
+    public static string? PhotoPath(string? fileName)
+    {
+        var name = string.IsNullOrEmpty(fileName) ? null : Path.GetFileName(fileName);
+        return string.IsNullOrEmpty(name) ? null : Path.Combine(Plugin.PhotoDirectory, name);
+    }
+
     public static void DeleteImageFile(string? fileName)
     {
-        if (string.IsNullOrEmpty(fileName))
-            return;
         try
         {
-            var path = Path.Combine(Plugin.PhotoDirectory, fileName);
-            if (File.Exists(path))
+            var path = PhotoPath(fileName);
+            if (path != null && File.Exists(path))
                 File.Delete(path);
         }
         catch (Exception ex)
