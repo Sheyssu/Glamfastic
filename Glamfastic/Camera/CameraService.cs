@@ -290,6 +290,40 @@ public sealed class CameraService : IDisposable
         return string.IsNullOrEmpty(name) ? null : Path.Combine(Plugin.PhotoDirectory, name);
     }
 
+    private static readonly string[] ImportExtensions = { ".png", ".jpg", ".jpeg" };
+    private const long MaxImportBytes = 25 * 1024 * 1024;
+
+    /// <summary>Copies a picture from your PC into the photo folder and uses it for the entry.</summary>
+    public static string? ImportImage(Outfit outfit, string sourcePath)
+    {
+        try
+        {
+            var ext = Path.GetExtension(sourcePath).ToLowerInvariant();
+            if (!ImportExtensions.Contains(ext))
+                return "Only PNG and JPG pictures can be used.";
+            var info = new FileInfo(sourcePath);
+            if (!info.Exists)
+                return "That file doesn't exist.";
+            if (info.Length > MaxImportBytes)
+                return "That picture is too big (max 25 MB).";
+
+            var fileName = $"{outfit.Id:N}_{DateTime.Now:yyyyMMdd_HHmmss}{ext}";
+            File.Copy(info.FullName, Path.Combine(Plugin.PhotoDirectory, fileName), true);
+
+            var old = outfit.ImageFile;
+            outfit.ImageFile = fileName;
+            Plugin.Config.Save();
+            if (old != fileName)
+                DeleteImageFile(old);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Could not import picture.");
+            return "Couldn't use that picture.";
+        }
+    }
+
     public static void DeleteImageFile(string? fileName)
     {
         try

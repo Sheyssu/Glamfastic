@@ -39,14 +39,16 @@ Updates come through Dalamud like any other plugin.
 - Double-click the picture or hit **Apply outfit**, done
 - `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress`. Works in macros too
 - `/gf random` picks a random entry from Collections, `/gf random Casual` one from that category, `/gf random outfit` one from the Outfits tab. Or hit the dice button
-- Right-click an outfit for a small menu
+- Right-click a card to quickly change its name, collection and outfit, or to apply, take a photo, upload a picture, duplicate or delete it
 - Deleting only works with **Ctrl + click**, so nothing disappears by accident
 
 ### Photos
 
 Click **Take photo**, the game UI hides and a box shows up on your screen. Drag it around with your mouse, pull an edge to make it wider or taller, pull a corner (hold Shift to keep the shape) or use the mouse wheel on it. Outside the box you can still move the game camera like normal. When it looks right, hit **Take photo** (or double-click the box). Exactly what you see in the box gets saved and the UI comes back. Plugin windows are never in the shot.
 
-The pictures are saved as PNGs in the plugin folder, you can find it under Settings → **Open photo folder**.
+Already have a nice picture? Hit **Upload** and pick a PNG or JPG from your PC instead.
+
+The pictures are saved in the plugin folder, you can find it under Settings → **Open photo folder**.
 
 ## Good to know
 

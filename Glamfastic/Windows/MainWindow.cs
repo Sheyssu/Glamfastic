@@ -125,6 +125,7 @@ public sealed class MainWindow : Window
 
     public override void Draw()
     {
+        fileDialog.Draw();
         DrawTitleRow();
         ImGui.Spacing();
 
@@ -367,6 +368,99 @@ public sealed class MainWindow : Window
         }
     }
 
+    private static List<FontAwesomeIcon> CardBadges(Outfit outfit)
+    {
+        var list = new List<FontAwesomeIcon>();
+        if (outfit.CollectionId != null)
+            list.Add(FontAwesomeIcon.LayerGroup);
+        if (outfit.DesignId != null)
+            list.Add(FontAwesomeIcon.Tshirt);
+        if (outfit.ProfileId != null || outfit.ProfileOff)
+            list.Add(FontAwesomeIcon.User);
+        if (outfit.Title.Length > 0)
+            list.Add(FontAwesomeIcon.Crown);
+        if (outfit.HeelsData != null)
+            list.Add(FontAwesomeIcon.ShoePrints);
+        if (outfit.MoodleId != null)
+            list.Add(FontAwesomeIcon.Smile);
+        return list;
+    }
+
+    /// <summary>Right-click menu on a card: quick edits and actions.</summary>
+    private void DrawCardMenu(Outfit outfit)
+    {
+        var cfg = Plugin.Config;
+        var fieldWidth = Theme.Scale(240);
+
+        ImGui.TextColored(Theme.Muted, "Name");
+        var name = outfit.Name;
+        ImGui.SetNextItemWidth(fieldWidth);
+        if (ImGui.IsWindowAppearing())
+            ImGui.SetKeyboardFocusHere();
+        if (ImGui.InputText("##ctxname", ref name, 100))
+            outfit.Name = name;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            cfg.Save();
+
+        if (!outfitsTab)
+        {
+            ImGui.TextColored(Theme.Muted, "Collection");
+            DrawPicker("ctxcollection", outfit.CollectionId, outfit.CollectionName, fieldWidth,
+                plugin.Penumbra.Available, "Penumbra",
+                () => collections = plugin.Penumbra.GetCollections(), () => collections,
+                (id, n) =>
+                {
+                    outfit.CollectionId = id;
+                    outfit.CollectionName = n;
+                });
+        }
+
+        ImGui.TextColored(Theme.Muted, "Outfit (Glamourer design)");
+        DrawPicker("ctxdesign", outfit.DesignId, outfit.DesignName, fieldWidth,
+            plugin.Glamourer.Available, "Glamourer",
+            () => designs = plugin.Glamourer.GetDesigns(), () => designs,
+            (id, n) =>
+            {
+                outfit.DesignId = id;
+                outfit.DesignName = n;
+            });
+
+        ImGui.Separator();
+        if (ImGui.Selectable("Apply"))
+            ApplyOutfit(outfit);
+        if (ImGui.Selectable("Take photo"))
+            plugin.Camera.Begin(outfit);
+        if (ImGui.Selectable("Upload picture …"))
+            OpenUpload(outfit);
+        if (ImGui.Selectable("Duplicate"))
+            Duplicate(outfit);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Bad);
+        if (ImGui.Selectable("Delete (hold Ctrl)", false, ImGuiSelectableFlags.DontClosePopups) && ImGui.GetIO().KeyCtrl)
+        {
+            CameraService.DeleteImageFile(outfit.ImageFile);
+            CurrentList.Remove(outfit);
+            cfg.Save();
+            if (selectedId == outfit.Id)
+                selectedId = null;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.PopStyleColor();
+    }
+
+    private readonly Dalamud.Interface.ImGuiFileDialog.FileDialogManager fileDialog = new();
+
+    private void OpenUpload(Outfit outfit)
+    {
+        fileDialog.OpenFileDialog("Pick a picture for " + outfit.Name, "Pictures{.png,.jpg,.jpeg}", (ok, path) =>
+        {
+            if (!ok || string.IsNullOrEmpty(path))
+                return;
+            var error = CameraService.ImportImage(outfit, path);
+            SetStatus(error ?? $"Picture added to \"{outfit.Name}\".", error != null);
+        });
+    }
+
     /// <summary>Picture height for a given width: follows the photo so it's never cut off.</summary>
     private static float PictureHeight(Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? wrap, float width)
     {
@@ -380,7 +474,9 @@ public sealed class MainWindow : Window
         var draw = ImGui.GetWindowDrawList();
         var wrap = GetImage(outfit);
         var pictureHeight = PictureHeight(wrap, baseSize.X);
-        var barHeight = ImGui.GetTextLineHeight() + Theme.Scale(10);
+        var badges = CardBadges(outfit);
+        var lineHeight = ImGui.GetTextLineHeight();
+        var barHeight = lineHeight + Theme.Scale(10) + (badges.Count > 0 ? lineHeight + Theme.Scale(4) : 0);
         var size = new Vector2(baseSize.X, pictureHeight + barHeight);
         var min = ImGui.GetCursorScreenPos();
         var max = min + size;
@@ -396,12 +492,7 @@ public sealed class MainWindow : Window
 
         if (ImGui.BeginPopupContextItem($"##ctx_{outfit.Id}"))
         {
-            if (ImGui.Selectable("Apply"))
-                ApplyOutfit(outfit);
-            if (ImGui.Selectable("Take photo"))
-                plugin.Camera.Begin(outfit);
-            if (ImGui.Selectable("Duplicate"))
-                Duplicate(outfit);
+            DrawCardMenu(outfit);
             ImGui.EndPopup();
         }
 
@@ -417,26 +508,20 @@ public sealed class MainWindow : Window
         draw.AddRectFilled(barMin, max, Theme.U32(new Vector4(0.05f, 0.04f, 0.07f, 0.85f)), rounding, ImDrawFlags.RoundCornersBottom);
         var name = Theme.Ellipsize(outfit.Name, size.X - Theme.Scale(12));
         var nameSize = ImGui.CalcTextSize(name);
-        draw.AddText(new Vector2(min.X + (size.X - nameSize.X) / 2f, barMin.Y + (barHeight - nameSize.Y) / 2f), 0xFFFFFFFF, name);
+        var nameY = barMin.Y + Theme.Scale(5);
+        draw.AddText(new Vector2(min.X + (size.X - nameSize.X) / 2f, nameY), 0xFFFFFFFF, name);
 
-        // Little badges for what's linked
-        var badgeRadius = ImGui.GetFontSize() * 0.75f;
-        var badgePos = new Vector2(max.X - badgeRadius - 5, min.Y + badgeRadius + 5);
-        foreach (var (set, icon) in new[]
-                 {
-                     (outfit.MoodleId != null, FontAwesomeIcon.Smile),
-                     (outfit.HeelsData != null, FontAwesomeIcon.ShoePrints),
-                     (outfit.Title.Length > 0, FontAwesomeIcon.Crown),
-                     (outfit.ProfileId != null || outfit.ProfileOff, FontAwesomeIcon.User),
-                     (outfit.DesignId != null, FontAwesomeIcon.Tshirt),
-                     (outfit.CollectionId != null, FontAwesomeIcon.LayerGroup),
-                 })
+        // Little icons for what's linked – in the bar below the photo, so they don't cover it
+        if (badges.Count > 0)
         {
-            if (!set)
-                continue;
-            draw.AddCircleFilled(badgePos, badgeRadius, Theme.U32(new Vector4(0.08f, 0.06f, 0.1f, 0.85f)));
-            Theme.DrawIcon(draw, icon, badgePos, Theme.U32(Theme.Accent));
-            badgePos.X -= badgeRadius * 2 + 3;
+            var step = ImGui.GetFontSize() * 1.4f;
+            var y = nameY + lineHeight + Theme.Scale(4) + lineHeight / 2f;
+            var x = min.X + (size.X - step * (badges.Count - 1)) / 2f;
+            foreach (var icon in badges)
+            {
+                Theme.DrawIcon(draw, icon, new Vector2(x, y), Theme.U32(Theme.Accent));
+                x += step;
+            }
         }
 
         // Hover / selection
@@ -518,6 +603,11 @@ public sealed class MainWindow : Window
         var photoLabel = wrap == null ? "Take photo" : "New photo";
         if (Theme.AccentButton(photoLabel, new Vector2(ImGui.CalcTextSize(photoLabel).X + Theme.Scale(24), ImGui.GetFrameHeight())))
             plugin.Camera.Begin(outfit);
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Upload, "Upload"))
+            OpenUpload(outfit);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Use a picture from your PC (PNG or JPG)");
 
         if (ImagePath(outfit) is { } imagePath)
         {
