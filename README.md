@@ -35,16 +35,16 @@ Updates come through Dalamud like any other plugin.
 
 - `/gf` (or `/glamfastic`) opens the window
 - Click **New collection** (or **New outfit** in the Outfits tab), give it a name and pick what should go with it
-- Or just hit **Save my look**: it makes a new entry from what you're wearing right now (collection, Glamourer look as a new design, Customize+, title and heels)
+- Or just hit the **Save my look** button (the little person with the plus): it makes a new entry from what you're wearing right now (collection, Glamourer look as a new design, Customize+, title and heels)
 - Give entries **tags** (e.g. Casual, RP, Summer). Click a tag above the cards to only see those
 - The little crosshair next to the collection just grabs whatever is active on you right now
 - Double-click the picture or hit **Apply outfit**, done
 - `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress`. Works in macros too
-- `/gf random` picks a random entry from Collections, `/gf random Casual` one with that tag, `/gf random outfit` one from the Outfits tab. Or hit the dice button
+- `/gf random` picks a random entry from Collections, `/gf random Casual` one with that tag, `/gf random outfit` one from the Outfits tab. Or right-click a card → **Put on a random one**
 - Right-click a card to quickly change its name, collection and outfit, or to apply, take a photo, upload a picture, duplicate or delete it
 - Deleting only works with **Ctrl + click**, so nothing disappears by accident
 - Changed your mind? Hit **Back** (or `/gf undo`) to go back to the look you had before. Press it again to switch back
-- Click the **star** on a card to make it a favorite. With the star button in the toolbar, favorites stay at the top
+- Click the **star** on a card to make it a favorite. Favorites always stay at the top
 - Drag a card onto another one to change the order
 - A red warning sign on a card means something it links to (collection, design, profile ...) was deleted. Renamed stuff keeps working, the name just updates
 - In the settings you can turn on an entry in the server info bar (top right) that shows your current look. Click it to open the window
@@ -65,15 +65,15 @@ Settings → **Export …** puts all your entries, rules, settings, pictures and
 
 ### Rules
 
-In the **Rules** tab you can let Glamfastic dress you up on its own. A rule says *when* and *what*: when I enter a zone (e.g. your house or the Gold Saucer), switch job, switch gearset or log in, put on this entry. It works with entries from both tabs, so collection, Customize+ and everything else come along. The rules are checked from top to bottom and the first one that fits wins. They wait until the zone is loaded and don't run in GPose or cutscenes. The play button tries a rule right away.
+In the **Rules** tab you can let Glamfastic dress you up on its own. A rule says *when* and *what*: when I enter a zone (e.g. your house or the Gold Saucer), switch gearset or log in, put on this entry. It works with entries from both tabs, so collection, Customize+ and everything else come along. The rules are checked from top to bottom and the first one that fits wins. They wait until the zone is loaded and don't run in GPose or cutscenes. The play button tries a rule right away.
 
 ## Good to know
 
-When you apply an outfit, the collection also gets selected in Penumbra's own window, and Glamfastic makes sure it really ends up on your character. If your character has its own assignment in Penumbra, that one gets changed, otherwise **Your Character** is used. Works for every character you log in with. You can change this in the settings if you want.
+When you apply an outfit, the collection also gets selected in Penumbra's own window, and Glamfastic makes sure it really ends up on your character. If your character has its own assignment in Penumbra, that one gets changed, otherwise **Your Character** is used. Works for every character you log in with. You can change this under Settings → **Advanced** if you want.
 
 If an entry has a Customize+ profile, that profile gets turned on and every other profile on your character gets turned off, so switching really switches. Pick **Turn Customize+ off** if an entry should switch Customize+ off, or hit the power button next to it to do that right away. If the profile isn't set up for your character yet, your character gets added to it.
 
-Same idea for the rest: the title (pick one of the titles you set up in Honorific) shows on your character (outfits without one bring your normal title back), heels use the setup you saved with **Save current heels**, and the outfit's Moodles get added while the ones from your other outfits get removed.
+Title, heels and Moodles are in the collapsed **Extras** part of an entry and only show up if you have those plugins. Same idea for them: the title (pick one of the titles you set up in Honorific) shows on your character (outfits without one bring your normal title back), heels use the setup you saved with **Save current heels**, and the outfit's Moodles get added while the ones from your other outfits get removed.
 
 ## Building it yourself
 

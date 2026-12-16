@@ -23,6 +23,7 @@ public sealed class AutomationService : IDisposable
     private bool pendingZone;
     private DateTime pendingSince = DateTime.MinValue;
     private int lastGearset = -1;
+    private bool jobRulesChecked;
 
     private static readonly TimeSpan Delay = TimeSpan.FromSeconds(2);
 
@@ -91,6 +92,9 @@ public sealed class AutomationService : IDisposable
             lastGearset = gearset;
         }
 
+        if (!jobRulesChecked && gearset > 0)
+            ConvertJobRules();
+
         if (!(pendingLogin || pendingJob || pendingGearset || pendingZone))
             return;
         if (DateTime.UtcNow - pendingSince < Delay || !Ready())
@@ -109,6 +113,39 @@ public sealed class AutomationService : IDisposable
         var rule = cfg.Rules.FirstOrDefault(r => r.Enabled && Matches(r, login, job, gear, zone));
         if (rule != null)
             Run(rule, true);
+    }
+
+    /// <summary>
+    /// The "switch job" trigger was replaced by "switch gearset". Old job rules become a rule for the
+    /// gearset of that job. Rules whose job has no gearset keep working as they are.
+    /// </summary>
+    private unsafe void ConvertJobRules()
+    {
+        jobRulesChecked = true;
+        var cfg = Plugin.Config;
+        var module = RaptureGearsetModule.Instance();
+        if (module == null)
+            return;
+        var changed = false;
+        foreach (var rule in cfg.Rules.Where(r => r.Trigger == RuleTrigger.JobChange && r.JobId != 0))
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                if (!module->IsValidGearset(i))
+                    continue;
+                var entry = module->GetGearset(i);
+                if (entry == null || entry->ClassJob != rule.JobId)
+                    continue;
+                rule.Trigger = RuleTrigger.GearsetChange;
+                rule.Gearset = i + 1;
+                rule.GearsetName = entry->NameString;
+                changed = true;
+                break;
+            }
+        }
+
+        if (changed)
+            cfg.Save();
     }
 
     /// <summary>The game is done loading and you're not in a cutscene or GPose.</summary>
