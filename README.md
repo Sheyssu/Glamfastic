@@ -53,7 +53,13 @@ Click **Take photo**, the game UI hides and a box shows up on your screen. Drag 
 
 Already have a nice picture? Hit **Upload** and pick a PNG or JPG from your PC instead.
 
+An entry can have more than one picture. Every new photo or upload gets added, and the arrows on the picture let you flip through them. The first one is the main picture, which is always shown when you open the window. To change it, flip to the one you like and hit the star button below the picture (or right-click the card).
+
 The pictures are saved in the plugin folder, you can find it under Settings → **Open photo folder**.
+
+### Rules
+
+In the **Rules** tab you can let Glamfastic dress you up on its own. A rule says *when* and *what*: when I enter a zone (e.g. your house or the Gold Saucer), switch job, switch gearset or log in, put on this entry. It works with entries from both tabs, so collection, Customize+ and everything else come along. The rules are checked from top to bottom and the first one that fits wins. They wait until the zone is loaded and don't run in GPose or cutscenes. The play button tries a rule right away.
 
 ## Good to know
 

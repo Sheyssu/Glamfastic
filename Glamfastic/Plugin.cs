@@ -28,6 +28,8 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IDtrBar DtrBar { get; private set; } = null!;
+    [PluginService] internal static ICondition Condition { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
 
     /// <summary>Ko-fi page – fill in later. While empty, the button says "coming soon".</summary>
     public const string KoFiUrl = "";
@@ -45,6 +47,7 @@ public sealed class Plugin : IDalamudPlugin
     public MoodlesIpc Moodles { get; }
     public OutfitService Outfits { get; }
     public CameraService Camera { get; }
+    public AutomationService Automation { get; }
 
     public readonly WindowSystem WindowSystem = new("Glamfastic");
     public MainWindow MainWindow { get; }
@@ -97,6 +100,7 @@ public sealed class Plugin : IDalamudPlugin
         Moodles = new MoodlesIpc(PluginInterface);
         Outfits = new OutfitService(this);
         Camera = new CameraService(this);
+        Automation = new AutomationService(this);
 
         Windows.Theme.Init();
         MainWindow = new MainWindow(this);
@@ -131,7 +135,9 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(Command);
         CommandManager.RemoveHandler(ShortCommand);
 
+        Automation.Dispose();
         Camera.Dispose();
+        MainWindow.Dispose();
         WindowSystem.RemoveAllWindows();
         Windows.Theme.Dispose();
     }

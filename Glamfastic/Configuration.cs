@@ -41,6 +41,42 @@ public sealed class Outfit
 
     /// <summary>File name of the preview picture inside the plugin's photo folder.</summary>
     public string? ImageFile { get; set; }
+
+    /// <summary>More pictures besides the main one (file names inside the photo folder).</summary>
+    public List<string> ExtraImages { get; set; } = new();
+}
+
+public enum RuleTrigger
+{
+    Login,
+    JobChange,
+    GearsetChange,
+    EnterZone,
+}
+
+/// <summary>"When X happens, put on Y."</summary>
+[Serializable]
+public sealed class AutoRule
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public bool Enabled { get; set; } = true;
+    public RuleTrigger Trigger { get; set; } = RuleTrigger.EnterZone;
+
+    /// <summary>Job for <see cref="RuleTrigger.JobChange"/>. 0 = any job.</summary>
+    public uint JobId { get; set; }
+    public string JobName { get; set; } = string.Empty;
+
+    /// <summary>Gearset number (1-based, like in game) for <see cref="RuleTrigger.GearsetChange"/>. 0 = any gearset.</summary>
+    public int Gearset { get; set; }
+    public string GearsetName { get; set; } = string.Empty;
+
+    /// <summary>Zone for <see cref="RuleTrigger.EnterZone"/>. Matched by name, so all wards/instances of a zone count.</summary>
+    public uint TerritoryId { get; set; }
+    public string ZoneName { get; set; } = string.Empty;
+
+    /// <summary>true = entry from the Outfits tab, false = entry from the Collections tab.</summary>
+    public bool FromOutfitsTab { get; set; }
+    public Guid? EntryId { get; set; }
 }
 
 public enum CollectionTarget
@@ -102,6 +138,11 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Show the current look in the server info bar (top right of the game screen).</summary>
     public bool ShowInServerBar { get; set; } = false;
+
+    /// <summary>"Rules" tab: put on an entry automatically on login, job/gearset change or when entering a zone.</summary>
+    public List<AutoRule> Rules { get; set; } = new();
+    public bool RulesEnabled { get; set; } = true;
+    public bool RulesChatMessage { get; set; } = true;
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
 }

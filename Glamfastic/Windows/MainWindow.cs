@@ -57,9 +57,47 @@ public sealed class MainWindow : Window
         };
         Size = new Vector2(980, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
+        CameraService.PhotoAdded += OnPhotoAdded;
     }
 
-    public override void OnOpen() => RefreshLists();
+    public void Dispose() => CameraService.PhotoAdded -= OnPhotoAdded;
+
+    // Which picture each card is showing right now. Not saved: after reopening, the main picture shows first.
+    private readonly Dictionary<Guid, int> photoIndex = new();
+
+    private void OnPhotoAdded(Outfit outfit, string fileName)
+    {
+        var index = CameraService.AllImages(outfit).IndexOf(fileName);
+        if (index >= 0)
+            photoIndex[outfit.Id] = index;
+    }
+
+    public override void OnOpen()
+    {
+        photoIndex.Clear();
+        RefreshLists();
+    }
+
+    public override void OnClose() => photoIndex.Clear();
+
+    /// <summary>The picture a card is showing (main picture unless you flipped through them).</summary>
+    private string? CurrentImageFile(Outfit outfit, out int index, out int count)
+    {
+        var all = CameraService.AllImages(outfit);
+        count = all.Count;
+        index = 0;
+        if (count == 0)
+            return null;
+        index = photoIndex.TryGetValue(outfit.Id, out var i) ? ((i % count) + count) % count : 0;
+        return all[index];
+    }
+
+    private void FlipPhoto(Outfit outfit, int step)
+    {
+        CurrentImageFile(outfit, out var index, out var count);
+        if (count > 1)
+            photoIndex[outfit.Id] = (index + step + count) % count;
+    }
 
     public override void PreDraw() => Theme.Push();
 
@@ -157,6 +195,12 @@ public sealed class MainWindow : Window
             ImGui.EndTabItem();
         }
 
+        if (ImGui.BeginTabItem("Rules"))
+        {
+            DrawRules();
+            ImGui.EndTabItem();
+        }
+
         var flags = ShowSettings ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
         ShowSettings = false;
         if (ImGui.BeginTabItem("Settings", flags))
@@ -166,6 +210,345 @@ public sealed class MainWindow : Window
         }
 
         ImGui.EndTabBar();
+    }
+
+    // ---------------------------------------------------------------- Rules
+
+    private static readonly (RuleTrigger Trigger, string Label)[] TriggerLabels =
+    {
+        (RuleTrigger.EnterZone, "I enter a zone"),
+        (RuleTrigger.JobChange, "I switch job"),
+        (RuleTrigger.GearsetChange, "I switch gearset"),
+        (RuleTrigger.Login, "I log in"),
+    };
+
+    private void DrawRules()
+    {
+        var cfg = Plugin.Config;
+        ImGui.Spacing();
+
+        var on = cfg.RulesEnabled;
+        if (ImGui.Checkbox("Rules are on", ref on))
+        {
+            cfg.RulesEnabled = on;
+            cfg.Save();
+        }
+
+        ImGui.SameLine();
+        var chat = cfg.RulesChatMessage;
+        if (ImGui.Checkbox("Tell me in chat when a rule kicks in", ref chat))
+        {
+            cfg.RulesChatMessage = chat;
+            cfg.Save();
+        }
+
+        var newLabel = "New rule";
+        var newWidth = ImGui.CalcTextSize(newLabel).X + Theme.Scale(24);
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - newWidth);
+        if (Theme.AccentButton(newLabel, new Vector2(newWidth, ImGui.GetFrameHeight())))
+        {
+            var zone = AutomationService.ZoneName(Plugin.ClientState.TerritoryType);
+            cfg.Rules.Add(new AutoRule
+            {
+                Trigger = RuleTrigger.EnterZone,
+                ZoneName = zone,
+                TerritoryId = Plugin.ClientState.TerritoryType,
+            });
+            cfg.Save();
+        }
+
+        ImGui.TextColored(Theme.Muted, "Rules are checked from top to bottom. The first one that fits wins. They don't run in GPose or cutscenes.");
+        ImGui.Spacing();
+
+        if (cfg.Rules.Count == 0)
+        {
+            DrawCenteredHint(FontAwesomeIcon.Magic, "No rules yet",
+                "Click \"New rule\" to put an outfit on automatically, e.g. when you enter your house or switch job.");
+            return;
+        }
+
+        if (!ImGui.BeginChild("##rules", Vector2.Zero, false, ImGuiWindowFlags.AlwaysUseWindowPadding))
+        {
+            ImGui.EndChild();
+            return;
+        }
+
+        AutoRule? remove = null;
+        int moveFrom = -1, moveTo = -1;
+        for (var i = 0; i < cfg.Rules.Count; i++)
+        {
+            var rule = cfg.Rules[i];
+            ImGui.PushID(rule.Id.ToString());
+            var rowHeight = ImGui.GetFrameHeight() * 2 + ImGui.GetStyle().ItemSpacing.Y + ImGui.GetStyle().WindowPadding.Y * 2;
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, new Vector4(1f, 1f, 1f, rule.Enabled ? 0.05f : 0.02f));
+            if (ImGui.BeginChild("##rule", new Vector2(-1, rowHeight), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar))
+            {
+                DrawRule(rule, i, ref remove, ref moveFrom, ref moveTo);
+            }
+
+            ImGui.EndChild();
+            ImGui.PopStyleColor();
+            ImGui.PopID();
+            ImGui.Spacing();
+        }
+
+        if (remove != null)
+        {
+            cfg.Rules.Remove(remove);
+            cfg.Save();
+        }
+        else if (moveFrom >= 0 && moveTo >= 0 && moveTo < cfg.Rules.Count)
+        {
+            (cfg.Rules[moveFrom], cfg.Rules[moveTo]) = (cfg.Rules[moveTo], cfg.Rules[moveFrom]);
+            cfg.Save();
+        }
+
+        ImGui.EndChild();
+    }
+
+    private void DrawRule(AutoRule rule, int index, ref AutoRule? remove, ref int moveFrom, ref int moveTo)
+    {
+        var cfg = Plugin.Config;
+        var labelWidth = Theme.Scale(60);
+
+        // Line 1: When ...
+        var enabled = rule.Enabled;
+        if (ImGui.Checkbox("##enabled", ref enabled))
+        {
+            rule.Enabled = enabled;
+            cfg.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(rule.Enabled ? "Rule is on" : "Rule is off");
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("When");
+        ImGui.SameLine(labelWidth + ImGui.GetFrameHeight());
+
+        ImGui.SetNextItemWidth(Theme.Scale(150));
+        var triggerLabel = TriggerLabels.First(t => t.Trigger == rule.Trigger).Label;
+        if (ImGui.BeginCombo("##trigger", triggerLabel))
+        {
+            foreach (var (trigger, label) in TriggerLabels)
+            {
+                if (ImGui.Selectable(label, trigger == rule.Trigger))
+                {
+                    rule.Trigger = trigger;
+                    cfg.Save();
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        ImGui.SameLine();
+        DrawRuleCondition(rule);
+
+        // Buttons on the right of line 1
+        var buttonWidth = ImGui.GetFrameHeight();
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - buttonWidth * 4 - spacing * 3);
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(index == 0))
+        {
+            if (ImGuiComponents.IconButton("##up", FontAwesomeIcon.ArrowUp))
+            {
+                moveFrom = index;
+                moveTo = index - 1;
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Move up (checked earlier)");
+        ImGui.SameLine();
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(index == cfg.Rules.Count - 1))
+        {
+            if (ImGuiComponents.IconButton("##down", FontAwesomeIcon.ArrowDown))
+            {
+                moveFrom = index;
+                moveTo = index + 1;
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Move down");
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButton("##try", FontAwesomeIcon.Play))
+        {
+            var result = plugin.Automation.Run(rule, false);
+            if (result.Success)
+                Plugin.ChatGui.Print($"[Glamfastic] {result.Message}");
+            else
+                Plugin.ChatGui.PrintError($"[Glamfastic] {result.Message}");
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Try it now");
+        ImGui.SameLine();
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Bad with { W = 0.5f });
+        if (ImGuiComponents.IconButton("##delete", FontAwesomeIcon.Trash) && ImGui.GetIO().KeyCtrl)
+            remove = rule;
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Hold Ctrl and click to delete this rule");
+
+        // Line 2: put on ...
+        ImGui.Dummy(new Vector2(ImGui.GetFrameHeight(), 0));
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Put on");
+        ImGui.SameLine(labelWidth + ImGui.GetFrameHeight());
+        DrawRuleEntryPicker(rule);
+    }
+
+    private void DrawRuleCondition(AutoRule rule)
+    {
+        var cfg = Plugin.Config;
+        var width = Theme.Scale(260);
+        switch (rule.Trigger)
+        {
+            case RuleTrigger.Login:
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Muted, "(with any character)");
+                break;
+
+            case RuleTrigger.JobChange:
+            {
+                var preview = rule.JobId == 0 ? "Any job" : rule.JobName;
+                SearchCombo("##job", preview, width,
+                    AutomationService.Jobs().Select(j => (j.Id.ToString(), j.Name)).Prepend(("0", "Any job")),
+                    key => key == rule.JobId.ToString(),
+                    (key, name) =>
+                    {
+                        rule.JobId = uint.Parse(key);
+                        rule.JobName = rule.JobId == 0 ? string.Empty : name;
+                        cfg.Save();
+                    });
+                break;
+            }
+
+            case RuleTrigger.GearsetChange:
+            {
+                var preview = rule.Gearset == 0 ? "Any gearset"
+                    : rule.GearsetName.Length > 0 ? $"{rule.Gearset}: {rule.GearsetName}" : $"Gearset {rule.Gearset}";
+                SearchCombo("##gearset", preview, width,
+                    AutomationService.Gearsets().Select(g => (g.Number.ToString(), $"{g.Number}: {g.Name}")).Prepend(("0", "Any gearset")),
+                    key => key == rule.Gearset.ToString(),
+                    (key, name) =>
+                    {
+                        rule.Gearset = int.Parse(key);
+                        var colon = name.IndexOf(": ", StringComparison.Ordinal);
+                        rule.GearsetName = rule.Gearset == 0 || colon < 0 ? string.Empty : name[(colon + 2)..];
+                        cfg.Save();
+                    });
+                break;
+            }
+
+            case RuleTrigger.EnterZone:
+            {
+                var preview = rule.ZoneName.Length > 0 ? rule.ZoneName : "Pick a zone …";
+                SearchCombo("##zone", preview, width,
+                    AutomationService.Zones().Select(z => (z, z)),
+                    key => string.Equals(key, rule.ZoneName, StringComparison.OrdinalIgnoreCase),
+                    (key, _) =>
+                    {
+                        rule.ZoneName = key;
+                        cfg.Save();
+                    });
+                ImGui.SameLine();
+                if (ImGuiComponents.IconButton("##herezone", FontAwesomeIcon.MapMarkerAlt))
+                {
+                    var here = AutomationService.ZoneName(Plugin.ClientState.TerritoryType);
+                    if (here.Length > 0)
+                    {
+                        rule.ZoneName = here;
+                        rule.TerritoryId = Plugin.ClientState.TerritoryType;
+                        cfg.Save();
+                    }
+                }
+
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Use the zone I'm in right now");
+                break;
+            }
+        }
+    }
+
+    private void DrawRuleEntryPicker(AutoRule rule)
+    {
+        var cfg = Plugin.Config;
+        var entry = (rule.FromOutfitsTab ? cfg.GlamourOutfits : cfg.Outfits).FirstOrDefault(o => o.Id == rule.EntryId);
+        var preview = entry != null ? $"{entry.Name}  ({(rule.FromOutfitsTab ? "Outfits" : "Collections")})"
+            : rule.EntryId != null ? "(deleted – pick another one)" : "Pick an entry …";
+        if (entry == null)
+            ImGui.PushStyleColor(ImGuiCol.Text, rule.EntryId != null ? Theme.Bad : Theme.Muted);
+        ImGui.SetNextItemWidth(Theme.Scale(300));
+        var open = ImGui.BeginCombo("##entry", preview, ImGuiComboFlags.HeightLarge);
+        if (entry == null)
+            ImGui.PopStyleColor();
+        if (!open)
+            return;
+
+        if (ImGui.IsWindowAppearing())
+        {
+            comboFilter = string.Empty;
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##filter", "Search …", ref comboFilter, 100);
+
+        void Group(string title, List<Outfit> list, bool outfitsList)
+        {
+            ImGui.TextColored(Theme.Accent, title);
+            var any = false;
+            foreach (var o in list)
+            {
+                if (comboFilter.Length > 0 && !o.Name.Contains(comboFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                any = true;
+                if (ImGui.Selectable($"   {o.Name}##{o.Id}", rule.EntryId == o.Id))
+                {
+                    rule.EntryId = o.Id;
+                    rule.FromOutfitsTab = outfitsList;
+                    cfg.Save();
+                }
+            }
+
+            if (!any)
+                ImGui.TextColored(Theme.Muted, "   (nothing here)");
+        }
+
+        Group("Collections", cfg.Outfits, false);
+        Group("Outfits", cfg.GlamourOutfits, true);
+        ImGui.EndCombo();
+    }
+
+    /// <summary>Combo with a search field. Items are (key, label).</summary>
+    private void SearchCombo(string id, string preview, float width, IEnumerable<(string Key, string Label)> items,
+        Func<string, bool> isSelected, Action<string, string> pick)
+    {
+        ImGui.SetNextItemWidth(width);
+        if (!ImGui.BeginCombo(id, preview, ImGuiComboFlags.HeightLarge))
+            return;
+
+        if (ImGui.IsWindowAppearing())
+        {
+            comboFilter = string.Empty;
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##filter", "Search …", ref comboFilter, 100);
+        foreach (var (key, label) in items)
+        {
+            if (comboFilter.Length > 0 && !label.Contains(comboFilter, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (ImGui.Selectable($"{label}##{key}", isSelected(key)))
+                pick(key, label);
+        }
+
+        ImGui.EndCombo();
     }
 
     // ---------------------------------------------------------------- Header
@@ -534,12 +917,18 @@ public sealed class MainWindow : Window
             plugin.Camera.Begin(outfit);
         if (ImGui.Selectable("Upload picture …"))
             OpenUpload(outfit);
+        var shownFile = CurrentImageFile(outfit, out var shownIndex, out _);
+        if (shownIndex > 0 && shownFile != null && ImGui.Selectable("Make this the main picture"))
+        {
+            CameraService.MakeMainImage(outfit, shownFile);
+            photoIndex[outfit.Id] = 0;
+        }
         if (ImGui.Selectable("Duplicate"))
             Duplicate(outfit);
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Bad);
         if (ImGui.Selectable("Delete (hold Ctrl)", false, ImGuiSelectableFlags.DontClosePopups) && ImGui.GetIO().KeyCtrl)
         {
-            CameraService.DeleteImageFile(outfit.ImageFile);
+            CameraService.RemoveAllImages(outfit);
             CurrentList.Remove(outfit);
             cfg.Save();
             if (selectedId == outfit.Id)
@@ -587,13 +976,19 @@ public sealed class MainWindow : Window
 
         var clicked = ImGui.InvisibleButton($"##card_{outfit.Id}", size);
         var hovered = ImGui.IsItemHovered();
+        CurrentImageFile(outfit, out var photoIdx, out var photoCount);
+        var arrow = DrawPhotoArrowsHitTest(min, pictureMax, photoCount, hovered && draggingId == null);
 
         // Star (favorite) sits at the left of the name bar.
         var starCenter = new Vector2(min.X + Theme.Scale(14), min.Y + pictureHeight + Theme.Scale(5) + lineHeight / 2f);
         var starHalf = new Vector2(Theme.Scale(10));
         var starHovered = hovered && ImGui.IsMouseHoveringRect(starCenter - starHalf, starCenter + starHalf);
 
-        if (clicked && starHovered && draggingId == null)
+        if (clicked && arrow != 0 && draggingId == null)
+        {
+            FlipPhoto(outfit, arrow);
+        }
+        else if (clicked && starHovered && draggingId == null)
         {
             outfit.Favorite = !outfit.Favorite;
             Plugin.Config.Save();
@@ -603,7 +998,7 @@ public sealed class MainWindow : Window
             selectedId = outfit.Id;
         }
 
-        if (hovered && !starHovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+        if (hovered && !starHovered && arrow == 0 && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             ApplyOutfit(outfit);
 
         // Drag & drop: hold the mouse on a card and drag it onto another one.
@@ -676,8 +1071,13 @@ public sealed class MainWindow : Window
             var center = min + new Vector2(size.X / 2f, pictureHeight / 2f);
             draw.AddCircleFilled(center, Theme.Scale(20), Theme.U32(Theme.AccentDark with { W = 0.9f }));
             Theme.DrawIcon(draw, FontAwesomeIcon.Play, center + new Vector2(1, 0), 0xFFFFFFFF);
-            ImGui.SetTooltip($"{outfit.Name}\n\nDouble-click to apply · Right-click for more");
+            if (arrow != 0)
+                ImGui.SetTooltip(arrow < 0 ? "Previous picture" : "Next picture");
+            else
+                ImGui.SetTooltip($"{outfit.Name}\n\nDouble-click to apply · Right-click for more");
         }
+
+        DrawPhotoArrows(draw, min, pictureMax, photoIdx, photoCount, hovered && draggingId == null);
 
         if (selected)
             draw.AddRect(min, max, Theme.U32(Theme.Accent), rounding, ImDrawFlags.None, 2.5f);
@@ -685,16 +1085,63 @@ public sealed class MainWindow : Window
             draw.AddRect(min, max, Theme.U32(Theme.AccentSoft), rounding, ImDrawFlags.None, 1.5f);
     }
 
-    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetImage(Outfit outfit)
+    private Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? GetImage(Outfit outfit)
     {
         var path = ImagePath(outfit);
         return path == null ? null : Plugin.TextureProvider.GetFromFileAbsolute(path).GetWrapOrDefault();
     }
 
-    private static string? ImagePath(Outfit outfit)
+    private string? ImagePath(Outfit outfit)
     {
-        var path = CameraService.PhotoPath(outfit.ImageFile);
+        var path = CameraService.PhotoPath(CurrentImageFile(outfit, out _, out _));
         return path != null && File.Exists(path) ? path : null;
+    }
+
+    private static int DrawPhotoArrowsHitTest(Vector2 min, Vector2 max, int count, bool hovered)
+    {
+        if (count < 2 || !hovered)
+            return 0;
+        var radius = Theme.Scale(13);
+        var midY = (min.Y + max.Y) / 2f;
+        var mouse = ImGui.GetMousePos();
+        if (Vector2.Distance(mouse, new Vector2(min.X + radius + Theme.Scale(4), midY)) <= radius + 2)
+            return -1;
+        if (Vector2.Distance(mouse, new Vector2(max.X - radius - Theme.Scale(4), midY)) <= radius + 2)
+            return 1;
+        return 0;
+    }
+
+    /// <summary>Arrows left/right on a picture plus "2 / 3". Returns -1/+1 if an arrow is hovered.</summary>
+    private static int DrawPhotoArrows(ImDrawListPtr draw, Vector2 min, Vector2 max, int index, int count, bool hovered)
+    {
+        if (count < 2)
+            return 0;
+
+        var radius = Theme.Scale(13);
+        var midY = (min.Y + max.Y) / 2f;
+        var left = new Vector2(min.X + radius + Theme.Scale(4), midY);
+        var right = new Vector2(max.X - radius - Theme.Scale(4), midY);
+        var mouse = ImGui.GetMousePos();
+        var overLeft = hovered && Vector2.Distance(mouse, left) <= radius + 2;
+        var overRight = hovered && Vector2.Distance(mouse, right) <= radius + 2;
+
+        if (hovered)
+        {
+            draw.AddCircleFilled(left, radius, Theme.U32(new Vector4(0f, 0f, 0f, overLeft ? 0.8f : 0.5f)));
+            draw.AddCircleFilled(right, radius, Theme.U32(new Vector4(0f, 0f, 0f, overRight ? 0.8f : 0.5f)));
+            Theme.DrawIcon(draw, FontAwesomeIcon.ChevronLeft, left, 0xFFFFFFFF);
+            Theme.DrawIcon(draw, FontAwesomeIcon.ChevronRight, right, 0xFFFFFFFF);
+        }
+
+        // Little counter at the bottom, always visible so you know there are more pictures.
+        var label = index == 0 ? $"\u2605 1 / {count}" : $"{index + 1} / {count}";
+        var size = ImGui.CalcTextSize(label);
+        var pos = new Vector2((min.X + max.X - size.X) / 2f, max.Y - size.Y - Theme.Scale(8));
+        draw.AddRectFilled(pos - new Vector2(Theme.Scale(6), Theme.Scale(2)), pos + size + new Vector2(Theme.Scale(6), Theme.Scale(2)),
+            Theme.U32(new Vector4(0f, 0f, 0f, 0.6f)), Theme.Scale(8));
+        draw.AddText(pos, 0xFFFFFFFF, label);
+
+        return overLeft ? -1 : overRight ? 1 : 0;
     }
 
     // ---------------------------------------------------------------- Details
@@ -739,6 +1186,7 @@ public sealed class MainWindow : Window
         var min = start + new Vector2((width - previewSize.X) / 2f, 0);
         var max = min + previewSize;
         var draw = ImGui.GetWindowDrawList();
+        var currentFile = CurrentImageFile(outfit, out var photoIdx, out var photoCount);
         if (wrap != null)
         {
             Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, max, 8f);
@@ -752,10 +1200,25 @@ public sealed class MainWindow : Window
             draw.AddText(min + new Vector2((previewSize.X - hs.X) / 2f, previewSize.Y / 2f + Theme.Scale(16)), Theme.U32(Theme.Muted), hint);
         }
 
-        ImGui.Dummy(new Vector2(width, previewSize.Y));
+        ImGui.SetCursorScreenPos(min);
+        if (ImGui.InvisibleButton("##preview", previewSize))
+        {
+            var step = DrawPhotoArrowsHitTest(min, max, photoCount, true);
+            if (step != 0)
+                FlipPhoto(outfit, step);
+        }
+
+        var previewHovered = ImGui.IsItemHovered();
+        var overArrow = DrawPhotoArrowsHitTest(min, max, photoCount, previewHovered);
+        DrawPhotoArrows(draw, min, max, photoIdx, photoCount, previewHovered);
+        if (overArrow != 0)
+            ImGui.SetTooltip(overArrow < 0 ? "Previous picture" : "Next picture");
+        else if (previewHovered && photoCount > 1)
+            ImGui.SetTooltip(photoIdx == 0 ? "This is the main picture" : "Use the star button below to make this the main picture");
+        ImGui.SetCursorScreenPos(start + new Vector2(0, previewSize.Y + ImGui.GetStyle().ItemSpacing.Y));
 
         // Photo buttons below the picture, so they don't cover it
-        var photoLabel = wrap == null ? "Take photo" : "New photo";
+        var photoLabel = wrap == null ? "Take photo" : "Add photo";
         if (Theme.AccentButton(photoLabel, new Vector2(ImGui.CalcTextSize(photoLabel).X + Theme.Scale(24), ImGui.GetFrameHeight())))
             plugin.Camera.Begin(outfit);
         ImGui.SameLine();
@@ -772,15 +1235,31 @@ public sealed class MainWindow : Window
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Show photo in folder");
             ImGui.SameLine();
-            if (ImGuiComponents.IconButton("##deletephoto", FontAwesomeIcon.Trash) && ImGui.GetIO().KeyCtrl)
+            if (photoCount > 1 && currentFile != null)
             {
-                CameraService.DeleteImageFile(outfit.ImageFile);
-                outfit.ImageFile = null;
-                cfg.Save();
+                ImGui.SameLine();
+                using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(photoIdx == 0))
+                {
+                    if (ImGuiComponents.IconButton("##mainphoto", FontAwesomeIcon.Star))
+                    {
+                        CameraService.MakeMainImage(outfit, currentFile);
+                        photoIndex[outfit.Id] = 0;
+                    }
+                }
+
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(photoIdx == 0 ? "This is the main picture (shown first)" : "Make this the main picture (shown first)");
+            }
+
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButton("##deletephoto", FontAwesomeIcon.Trash) && ImGui.GetIO().KeyCtrl && currentFile != null)
+            {
+                CameraService.RemoveImage(outfit, currentFile);
+                photoIndex[outfit.Id] = Math.Max(0, photoIdx - 1);
             }
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Remove photo (hold Ctrl and click)");
+                ImGui.SetTooltip("Remove this picture (hold Ctrl and click)");
         }
 
         ImGui.Spacing();
@@ -897,7 +1376,7 @@ public sealed class MainWindow : Window
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Bad with { W = 0.5f });
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Trash, "Delete") && ImGui.GetIO().KeyCtrl)
         {
-            CameraService.DeleteImageFile(outfit.ImageFile);
+            CameraService.RemoveAllImages(outfit);
             CurrentList.Remove(outfit);
             cfg.Save();
             selectedId = null;

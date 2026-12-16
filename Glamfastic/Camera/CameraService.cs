@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -273,11 +274,78 @@ public sealed class CameraService : IDisposable
 
     private static void SetImage(Outfit outfit, string path)
     {
-        var old = outfit.ImageFile;
-        outfit.ImageFile = Path.GetFileName(path);
-        Plugin.Config.Save();
-        DeleteImageFile(old);
+        AddImage(outfit, Path.GetFileName(path));
         Plugin.ChatGui.Print($"[Glamfastic] Saved photo for \"{outfit.Name}\".");
+    }
+
+    /// <summary>Fired when a new picture was added to an entry, so the window can show it.</summary>
+    public static event Action<Outfit, string>? PhotoAdded;
+
+    /// <summary>Adds a picture. The first one becomes the main picture, the rest go to the gallery.</summary>
+    public static void AddImage(Outfit outfit, string fileName)
+    {
+        if (PhotoPath(outfit.ImageFile) is { } main && File.Exists(main))
+        {
+            outfit.ExtraImages.Add(fileName);
+        }
+        else
+        {
+            outfit.ImageFile = fileName;
+        }
+
+        Plugin.Config.Save();
+        PhotoAdded?.Invoke(outfit, fileName);
+    }
+
+    /// <summary>All pictures of an entry that still exist, main picture first.</summary>
+    public static List<string> AllImages(Outfit outfit)
+    {
+        var list = new List<string>();
+        foreach (var file in outfit.ExtraImages.Prepend(outfit.ImageFile ?? string.Empty))
+        {
+            if (PhotoPath(file) is { } path && File.Exists(path) && !list.Contains(file))
+                list.Add(file);
+        }
+
+        return list;
+    }
+
+    /// <summary>Makes a gallery picture the main picture (shown first on the card).</summary>
+    public static void MakeMainImage(Outfit outfit, string fileName)
+    {
+        if (outfit.ImageFile == fileName || !outfit.ExtraImages.Remove(fileName))
+            return;
+        if (!string.IsNullOrEmpty(outfit.ImageFile))
+            outfit.ExtraImages.Insert(0, outfit.ImageFile);
+        outfit.ImageFile = fileName;
+        Plugin.Config.Save();
+    }
+
+    /// <summary>Deletes one picture. If it was the main one, the next picture takes its place.</summary>
+    public static void RemoveImage(Outfit outfit, string fileName)
+    {
+        DeleteImageFile(fileName);
+        if (outfit.ImageFile == fileName)
+        {
+            outfit.ImageFile = outfit.ExtraImages.Count > 0 ? outfit.ExtraImages[0] : null;
+            if (outfit.ExtraImages.Count > 0)
+                outfit.ExtraImages.RemoveAt(0);
+        }
+        else
+        {
+            outfit.ExtraImages.Remove(fileName);
+        }
+
+        Plugin.Config.Save();
+    }
+
+    public static void RemoveAllImages(Outfit outfit)
+    {
+        DeleteImageFile(outfit.ImageFile);
+        foreach (var file in outfit.ExtraImages)
+            DeleteImageFile(file);
+        outfit.ImageFile = null;
+        outfit.ExtraImages.Clear();
     }
 
     /// <summary>
@@ -310,11 +378,7 @@ public sealed class CameraService : IDisposable
             var fileName = $"{outfit.Id:N}_{DateTime.Now:yyyyMMdd_HHmmss}{ext}";
             File.Copy(info.FullName, Path.Combine(Plugin.PhotoDirectory, fileName), true);
 
-            var old = outfit.ImageFile;
-            outfit.ImageFile = fileName;
-            Plugin.Config.Save();
-            if (old != fileName)
-                DeleteImageFile(old);
+            AddImage(outfit, fileName);
             return null;
         }
         catch (Exception ex)
