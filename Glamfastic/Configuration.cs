@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Configuration;
 
 namespace Glamfastic;
@@ -10,7 +11,11 @@ public sealed class Outfit
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "New outfit";
+    /// <summary>Old single category, only read once to turn it into a tag.</summary>
     public string Category { get; set; } = string.Empty;
+    public List<string> Tags { get; set; } = new();
+
+    public bool HasTag(string tag) => Tags.Any(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase));
     public string Notes { get; set; } = string.Empty;
     public bool Favorite { get; set; }
 
@@ -106,7 +111,7 @@ public enum PhotoFormat
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 4;
+    public int Version { get; set; } = 5;
 
     /// <summary>"Collections" tab: collection + design + Customize+ + extras.</summary>
     public List<Outfit> Outfits { get; set; } = new();

@@ -48,6 +48,7 @@ public sealed class Plugin : IDalamudPlugin
     public OutfitService Outfits { get; }
     public CameraService Camera { get; }
     public AutomationService Automation { get; }
+    public BackupService Backup { get; }
 
     public readonly WindowSystem WindowSystem = new("Glamfastic");
     public MainWindow MainWindow { get; }
@@ -92,6 +93,14 @@ public sealed class Plugin : IDalamudPlugin
             Config.Save();
         }
 
+        if (Config.Version < 5)
+        {
+            // v5: categories became tags.
+            MigrateCategories(Config);
+            Config.Version = 5;
+            Config.Save();
+        }
+
         Penumbra = new PenumbraIpc(PluginInterface);
         Glamourer = new GlamourerIpc(PluginInterface);
         CustomizePlus = new CustomizePlusIpc(PluginInterface);
@@ -101,6 +110,7 @@ public sealed class Plugin : IDalamudPlugin
         Outfits = new OutfitService(this);
         Camera = new CameraService(this);
         Automation = new AutomationService(this);
+        Backup = new BackupService(this);
 
         Windows.Theme.Init();
         MainWindow = new MainWindow(this);
@@ -112,7 +122,7 @@ public sealed class Plugin : IDalamudPlugin
 
         var help = new CommandInfo(OnCommand)
         {
-            HelpMessage = "Opens Glamfastic. Add an outfit name to apply it, e.g. /glamfastic Summer Dress. /glamfastic random [category] picks a random outfit.",
+            HelpMessage = "Opens Glamfastic. Add an outfit name to apply it, e.g. /glamfastic Summer Dress. /glamfastic random [tag] picks a random outfit.",
         };
         CommandManager.AddHandler(Command, help);
         CommandManager.AddHandler(ShortCommand, new CommandInfo(OnCommand) { HelpMessage = "Short for /glamfastic" });
@@ -143,6 +153,23 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     public void ToggleMainUi() => MainWindow.Toggle();
+
+    internal static void MigrateCategories(Configuration config)
+    {
+        foreach (var outfit in config.Outfits.Concat(config.GlamourOutfits))
+        {
+            if (!string.IsNullOrWhiteSpace(outfit.Category) && !outfit.HasTag(outfit.Category.Trim()))
+                outfit.Tags.Add(outfit.Category.Trim());
+            outfit.Category = string.Empty;
+        }
+    }
+
+    /// <summary>Swaps in a whole new configuration (used by Import).</summary>
+    internal static void ReplaceConfig(Configuration config)
+    {
+        Config = config;
+        Config.Save();
+    }
 
     /// <summary>Optional entry in the server info bar showing what you're wearing. Click opens the window.</summary>
     private void UpdateServerBar(IFramework framework)
@@ -207,13 +234,13 @@ public sealed class Plugin : IDalamudPlugin
 
         if (args.Equals("random", StringComparison.OrdinalIgnoreCase) || args.StartsWith("random ", StringComparison.OrdinalIgnoreCase))
         {
-            var category = args.Length > 6 ? args[7..].Trim() : null;
+            var category = args.Length > 6 ? args[7..].Trim() : null; // a tag
             var random = Outfits.PickRandom(category);
             if (random == null)
             {
                 ChatGui.PrintError(string.IsNullOrEmpty(category)
                     ? "[Glamfastic] You don't have any outfits yet."
-                    : $"[Glamfastic] No outfits in the category \"{category}\".");
+                    : $"[Glamfastic] No outfits with the tag \"{category}\".");
                 return;
             }
 

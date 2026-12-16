@@ -16,6 +16,9 @@ public sealed class GlamourerIpc
     private readonly ApplyDesign applyDesign;
     private readonly GetState getState;
     private readonly ApplyState applyState;
+    private readonly GetStateBase64 getStateBase64;
+    private readonly GetDesignBase64 getDesignBase64;
+    private readonly AddDesign addDesign;
 
     private DateTime lastCheck = DateTime.MinValue;
     private bool available;
@@ -27,6 +30,9 @@ public sealed class GlamourerIpc
         applyDesign = new ApplyDesign(pi);
         getState = new GetState(pi);
         applyState = new ApplyState(pi);
+        getStateBase64 = new GetStateBase64(pi);
+        getDesignBase64 = new GetDesignBase64(pi);
+        addDesign = new AddDesign(pi);
     }
 
     public bool Available
@@ -89,6 +95,50 @@ public sealed class GlamourerIpc
         {
             Plugin.Log.Warning(ex, "Glamourer: could not restore state.");
             return "Glamourer is not reachable.";
+        }
+    }
+
+    /// <summary>Your character's current look as Glamourer share data (Base64).</summary>
+    public string? GetStateBase64(int objectIndex)
+    {
+        try
+        {
+            var (ec, data) = getStateBase64.Invoke(objectIndex, 0);
+            return ec == GlamourerApiEc.Success ? data : null;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Glamourer: could not read state.");
+            return null;
+        }
+    }
+
+    /// <summary>A design's data (Base64), e.g. for exporting.</summary>
+    public string? GetDesignBase64(Guid designId)
+    {
+        try
+        {
+            return getDesignBase64.Invoke(designId);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Glamourer: could not read design.");
+            return null;
+        }
+    }
+
+    /// <summary>Creates a new Glamourer design from Base64 or JSON data. Returns its id, or null.</summary>
+    public Guid? AddDesign(string data, string name)
+    {
+        try
+        {
+            var ec = addDesign.Invoke(data, name, out var id);
+            return ec == GlamourerApiEc.Success ? id : null;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Glamourer: could not create design.");
+            return null;
         }
     }
 

@@ -222,12 +222,90 @@ public sealed class OutfitService
         }
     }
 
-    /// <summary>Picks a random outfit, optionally from one category, and tries not to repeat the last one.</summary>
+    /// <summary>
+    /// "Save current look": builds a new entry from what you're wearing right now. The Glamourer look is saved
+    /// as a new Glamourer design (named like the entry). For the Collections tab it also takes the active
+    /// collection, Customize+ profile, Honorific title and Simple Heels setup.
+    /// </summary>
+    public (Outfit? Outfit, string Message) CaptureCurrentLook(bool designOnly, string name)
+    {
+        if (Plugin.ObjectTable.LocalPlayer == null)
+            return (null, "You're not logged in with a character.");
+
+        var outfit = new Outfit { Name = name };
+        var got = new List<string>();
+        var missing = new List<string>();
+
+        if (plugin.Glamourer.Available && plugin.Glamourer.GetStateBase64(0) is { } state
+            && plugin.Glamourer.AddDesign(state, name) is { } designId)
+        {
+            outfit.DesignId = designId;
+            outfit.DesignName = name;
+            got.Add("outfit (new Glamourer design)");
+        }
+        else
+        {
+            missing.Add("Glamourer");
+        }
+
+        if (!designOnly)
+        {
+            if (plugin.Penumbra.Available && plugin.Penumbra.GetCurrentCollection() is { } collection)
+            {
+                outfit.CollectionId = collection.Id;
+                outfit.CollectionName = collection.Name;
+                got.Add("collection");
+            }
+
+            if (plugin.CustomizePlus.Available && plugin.CustomizePlus.GetActiveProfile() is { } profileId)
+            {
+                outfit.ProfileId = profileId;
+                outfit.ProfileName = plugin.CustomizePlus.GetProfiles().FirstOrDefault(p => p.Id == profileId)?.Name ?? string.Empty;
+                got.Add("Customize+");
+            }
+
+            if (plugin.Honorific.Available && plugin.Honorific.GetCurrentTitleJson() is { } titleJson)
+            {
+                try
+                {
+                    var data = Newtonsoft.Json.Linq.JObject.Parse(titleJson);
+                    var title = (string?)data["Title"] ?? string.Empty;
+                    if (title.Length > 0)
+                    {
+                        outfit.Title = title;
+                        outfit.TitleIsPrefix = (bool?)data["IsPrefix"] ?? false;
+                        outfit.TitleJson = titleJson;
+                        got.Add("title");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.Debug(ex, "Honorific: unexpected title data.");
+                }
+            }
+
+            if (plugin.Heels.Available && plugin.Heels.GetCurrent() is { } heels)
+            {
+                outfit.HeelsData = heels;
+                outfit.HeelsLabel = $"saved {DateTime.Now:g}";
+                got.Add("heels");
+            }
+        }
+
+        if (got.Count == 0)
+            return (null, "Couldn't read anything from your character. Are Glamourer/Penumbra loaded?");
+
+        var message = $"Saved your current look: {string.Join(", ", got)}.";
+        if (missing.Count > 0)
+            message += $" Not saved: {string.Join(", ", missing)}.";
+        return (outfit, message);
+    }
+
+    /// <summary>Picks a random outfit, optionally only ones with a tag, and tries not to repeat the last one.</summary>
     public Outfit? PickRandom(string? category)
     {
         var pool = Plugin.Config.Outfits
-            .Where(o => string.IsNullOrWhiteSpace(category)
-                        || string.Equals(o.Category.Trim(), category.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(o => string.IsNullOrWhiteSpace(category) || o.HasTag(category.Trim()))
             .ToList();
         if (pool.Count == 0)
             return null;

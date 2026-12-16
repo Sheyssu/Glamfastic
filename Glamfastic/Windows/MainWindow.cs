@@ -606,6 +606,14 @@ public sealed class MainWindow : Window
             CreateOutfit();
 
         ImGui.SameLine();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.UserPlus, "Save my look"))
+            SaveCurrentLook();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(outfitsTab
+                ? "Make a new outfit from what you're wearing right now\n(saved as a new Glamourer design)"
+                : "Make a new entry from what you're wearing right now:\ncollection, Glamourer look (as a new design), Customize+, title and heels");
+
+        ImGui.SameLine();
         if (ImGuiComponents.IconButton("##random", FontAwesomeIcon.Dice))
         {
             var random = outfitsTab ? plugin.Outfits.PickRandomOutfit() : plugin.Outfits.PickRandom(null);
@@ -623,17 +631,8 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(outfitsTab
                 ? "Random outfit\n/gf random outfit does the same"
-                : "Random collection entry\n/gf random <category> picks one from a category");
+                : "Random collection entry\n/gf random <tag> picks one with that tag");
 
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButton("##reload", FontAwesomeIcon.SyncAlt))
-        {
-            RefreshLists();
-            SetStatus("Lists reloaded.", false);
-        }
-
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Reload collections, designs, profiles and titles");
 
         ImGui.SameLine();
         var canUndo = plugin.Outfits.CanUndo;
@@ -681,6 +680,22 @@ public sealed class MainWindow : Window
                + Line("Honorific", plugin.Honorific.Available) + "\n"
                + Line("Simple Heels", plugin.Heels.Available) + "\n"
                + Line("Moodles", plugin.Moodles.Available);
+    }
+
+    private void SaveCurrentLook()
+    {
+        var list = CurrentList;
+        var name = $"My look {DateTime.Now:yyyy-MM-dd HH:mm}";
+        var (outfit, message) = plugin.Outfits.CaptureCurrentLook(outfitsTab, name);
+        SetStatus(message, outfit == null);
+        if (outfit == null)
+            return;
+        if (TagFilter != null)
+            outfit.Tags.Add(TagFilter);
+        list.Add(outfit);
+        Plugin.Config.Save();
+        selectedId = outfit.Id;
+        designs = plugin.Glamourer.GetDesigns();
     }
 
     private void CreateOutfit()
@@ -766,45 +781,87 @@ public sealed class MainWindow : Window
         var term = search.Trim();
         return CurrentList.Where(o => term.Length == 0
             || o.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || o.Category.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || o.Tags.Any(t => t.Contains(term, StringComparison.OrdinalIgnoreCase))
             || o.CollectionName.Contains(term, StringComparison.OrdinalIgnoreCase)
             || o.DesignName.Contains(term, StringComparison.OrdinalIgnoreCase)
             || o.ProfileName.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
-    private void DrawOutfitGrid()
-    {
-        var groups = FilteredOutfits()
-            .GroupBy(o => string.IsNullOrWhiteSpace(o.Category) ? string.Empty : o.Category.Trim())
-            .OrderBy(g => g.Key.Length == 0 ? 1 : 0)
-            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+    // Tag filter per tab (null = show everything).
+    private string? tagFilterCollections;
+    private string? tagFilterOutfits;
 
-        if (groups.Count == 0)
+    private string? TagFilter
+    {
+        get => outfitsTab ? tagFilterOutfits : tagFilterCollections;
+        set
         {
-            DrawCenteredHint(FontAwesomeIcon.Search, "Nothing found", "Try a different search.");
+            if (outfitsTab)
+                tagFilterOutfits = value;
+            else
+                tagFilterCollections = value;
+        }
+    }
+
+    /// <summary>Clickable tag chips above the cards. Only shown if there are tags.</summary>
+    private void DrawTagChips()
+    {
+        var tags = CurrentList.SelectMany(o => o.Tags)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (tags.Count == 0)
+        {
+            TagFilter = null;
             return;
         }
 
-        var showHeaders = groups.Count > 1 || groups[0].Key.Length > 0;
-        foreach (var group in groups)
+        if (TagFilter != null && !tags.Contains(TagFilter, StringComparer.OrdinalIgnoreCase))
+            TagFilter = null;
+
+        var maxX = ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X;
+        var first = true;
+        foreach (var tag in tags.Prepend(null))
         {
-            if (showHeaders)
+            var text = tag ?? "All";
+            var width = ImGui.CalcTextSize(text).X + ImGui.GetStyle().FramePadding.X * 2;
+            if (!first)
             {
-                var header = group.Key.Length == 0 ? "No category" : group.Key;
-                if (!ImGui.CollapsingHeader($"{header}  ({group.Count()})###cat_{header}", ImGuiTreeNodeFlags.DefaultOpen))
-                    continue;
-                ImGui.Spacing();
+                if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + width < maxX)
+                    ImGui.SameLine();
             }
 
-            DrawCards(group.ToList());
-            ImGui.Spacing();
+            first = false;
+            var active = string.Equals(TagFilter, tag, StringComparison.OrdinalIgnoreCase);
+            ImGui.PushStyleColor(ImGuiCol.Button, active ? Theme.Accent : new Vector4(1f, 1f, 1f, 0.07f));
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 12f);
+            if (ImGui.SmallButton($"{text}##chip_{tag}"))
+                TagFilter = active || tag == null ? null : tag;
+            ImGui.PopStyleVar();
+            ImGui.PopStyleColor();
         }
+
+        ImGui.Spacing();
+        ImGui.Spacing();
+    }
+
+    private void DrawOutfitGrid()
+    {
+        DrawTagChips();
+        var tag = TagFilter;
+        var outfits = FilteredOutfits().Where(o => tag == null || o.HasTag(tag)).ToList();
+        if (outfits.Count == 0)
+        {
+            DrawCenteredHint(FontAwesomeIcon.Search, "Nothing found", "Try a different search or tag.");
+            return;
+        }
+
+        DrawCards(outfits);
     }
 
     private Guid? draggingId;
 
-    /// <summary>Moves a card to the place of another one (and into its category).</summary>
+    /// <summary>Moves a card to the place of another one.</summary>
     private void MoveCard(Guid sourceId, Outfit target)
     {
         var list = CurrentList;
@@ -816,7 +873,6 @@ public sealed class MainWindow : Window
         list.RemoveAt(from);
         to = list.IndexOf(target);
         list.Insert(from < to + 1 ? to + 1 : to, source);
-        source.Category = target.Category;
         Plugin.Config.Save();
     }
 
@@ -1267,13 +1323,8 @@ public sealed class MainWindow : Window
         // Fields
         var labelWidth = Theme.Scale(112);
 
-        FieldLabel(FontAwesomeIcon.Tag, "Category", labelWidth);
-        var category = outfit.Category;
-        ImGui.SetNextItemWidth(-1);
-        if (ImGui.InputTextWithHint("##category", "optional, e.g. Casual", ref category, 60))
-            outfit.Category = category;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            cfg.Save();
+        FieldLabel(FontAwesomeIcon.Tags, "Tags", labelWidth);
+        DrawTagEditor(outfit);
 
         if (!outfitsTab)
         {
@@ -1530,6 +1581,55 @@ public sealed class MainWindow : Window
             });
     }
 
+    private string newTag = string.Empty;
+
+    /// <summary>Tags of an entry as little chips (click to remove) plus a field to add more.</summary>
+    private void DrawTagEditor(Outfit outfit)
+    {
+        var cfg = Plugin.Config;
+        string? removeTag = null;
+        var startX = ImGui.GetCursorPosX();
+        var maxX = ImGui.GetContentRegionMax().X;
+        foreach (var tag in outfit.Tags)
+        {
+            var label = $"{tag}  \u00d7##tag_{tag}";
+            var w = ImGui.CalcTextSize($"{tag}  \u00d7").X + ImGui.GetStyle().FramePadding.X * 2;
+            if (ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + w + ImGui.GetStyle().ItemSpacing.X < maxX && tag != outfit.Tags[0])
+                ImGui.SameLine();
+            else if (tag != outfit.Tags[0])
+                ImGui.SetCursorPosX(startX);
+            ImGui.PushStyleColor(ImGuiCol.Button, Theme.AccentDark);
+            if (ImGui.SmallButton(label))
+                removeTag = tag;
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Click to remove this tag");
+        }
+
+        if (outfit.Tags.Count > 0)
+            ImGui.SetCursorPosX(startX);
+
+        if (removeTag != null)
+        {
+            outfit.Tags.Remove(removeTag);
+            cfg.Save();
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.InputTextWithHint("##newtag", "add a tag, e.g. Casual (Enter)", ref newTag, 40, ImGuiInputTextFlags.EnterReturnsTrue))
+        {
+            foreach (var part in newTag.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!outfit.HasTag(part))
+                    outfit.Tags.Add(part);
+            }
+
+            newTag = string.Empty;
+            cfg.Save();
+            ImGui.SetKeyboardFocusHere(-1);
+        }
+    }
+
     private static void FieldLabel(FontAwesomeIcon icon, string text, float width)
     {
         ImGui.AlignTextToFramePadding();
@@ -1598,7 +1698,7 @@ public sealed class MainWindow : Window
         var copy = new Outfit
         {
             Name = outfit.Name + " (copy)",
-            Category = outfit.Category,
+            Tags = new List<string>(outfit.Tags),
             Notes = outfit.Notes,
             CollectionId = outfit.CollectionId,
             CollectionName = outfit.CollectionName,
@@ -1749,8 +1849,45 @@ public sealed class MainWindow : Window
 
         ImGui.Spacing();
         ImGui.Spacing();
+        Theme.SectionTitle(FontAwesomeIcon.ExchangeAlt, "Move to another PC");
+        ImGui.TextColored(Theme.Muted, "Export puts all entries, rules, settings, pictures and the Glamourer designs\nthey use into one file. Import it on the other PC. Penumbra collections,\nCustomize+ profiles and Moodles are found again by name there.");
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.FileExport, "Export …"))
+        {
+            fileDialog.SaveFileDialog("Export Glamfastic", ".zip", $"Glamfastic-{DateTime.Now:yyyy-MM-dd}", ".zip", (ok, path) =>
+            {
+                if (!ok || string.IsNullOrEmpty(path))
+                    return;
+                var (success, message) = plugin.Backup.Export(path);
+                SetStatus(message, !success);
+                if (success)
+                    Plugin.ChatGui.Print($"[Glamfastic] {message}");
+                else
+                    Plugin.ChatGui.PrintError($"[Glamfastic] {message}");
+            });
+        }
+
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.FileImport, "Import …"))
+        {
+            fileDialog.OpenFileDialog("Import Glamfastic", ".zip", (ok, path) =>
+            {
+                if (!ok || string.IsNullOrEmpty(path))
+                    return;
+                var (success, message) = plugin.Backup.Import(path);
+                photoIndex.Clear();
+                RefreshLists();
+                if (success)
+                    Plugin.ChatGui.Print($"[Glamfastic] {message}");
+                else
+                    Plugin.ChatGui.PrintError($"[Glamfastic] {message}");
+            });
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Entries you already have stay. Same entries get updated.\nA backup of your current setup is saved first.");
+
         Theme.SectionTitle(FontAwesomeIcon.Terminal, "Commands");
-        ImGui.TextColored(Theme.Muted, "/gf or /glamfastic opens this window.\n/gf <name> applies an outfit right away, handy for macros.\n/gf undo goes back to your previous look.\n/gf random picks a random outfit, /gf random <category> one from that category.");
+        ImGui.TextColored(Theme.Muted, "/gf or /glamfastic opens this window.\n/gf <name> applies an outfit right away, handy for macros.\n/gf undo goes back to your previous look.\n/gf random picks a random outfit, /gf random <tag> one with that tag.");
 
         ImGui.EndChild();
         ImGui.PopStyleVar();

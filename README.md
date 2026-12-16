@@ -35,10 +35,12 @@ Updates come through Dalamud like any other plugin.
 
 - `/gf` (or `/glamfastic`) opens the window
 - Click **New collection** (or **New outfit** in the Outfits tab), give it a name and pick what should go with it
+- Or just hit **Save my look**: it makes a new entry from what you're wearing right now (collection, Glamourer look as a new design, Customize+, title and heels)
+- Give entries **tags** (e.g. Casual, RP, Summer). Click a tag above the cards to only see those
 - The little crosshair next to the collection just grabs whatever is active on you right now
 - Double-click the picture or hit **Apply outfit**, done
 - `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress`. Works in macros too
-- `/gf random` picks a random entry from Collections, `/gf random Casual` one from that category, `/gf random outfit` one from the Outfits tab. Or hit the dice button
+- `/gf random` picks a random entry from Collections, `/gf random Casual` one with that tag, `/gf random outfit` one from the Outfits tab. Or hit the dice button
 - Right-click a card to quickly change its name, collection and outfit, or to apply, take a photo, upload a picture, duplicate or delete it
 - Deleting only works with **Ctrl + click**, so nothing disappears by accident
 - Changed your mind? Hit **Back** (or `/gf undo`) to go back to the look you had before. Press it again to switch back
@@ -56,6 +58,10 @@ Already have a nice picture? Hit **Upload** and pick a PNG or JPG from your PC i
 An entry can have more than one picture. Every new photo or upload gets added, and the arrows on the picture let you flip through them. The first one is the main picture, which is always shown when you open the window. To change it, flip to the one you like and hit the star button below the picture (or right-click the card).
 
 The pictures are saved in the plugin folder, you can find it under Settings → **Open photo folder**.
+
+### Moving to another PC
+
+Settings → **Export …** puts all your entries, rules, settings, pictures and the Glamourer designs they use into one .zip file. On the other PC hit **Import …** and pick that file. Glamourer designs get created there if they're missing. Penumbra collections, Customize+ profiles and Moodles can't go into the file, so they're found again by name. Anything that can't be found gets the red warning sign. Entries you already have on that PC stay, and a backup of your old setup is saved before importing.
 
 ### Rules
 
