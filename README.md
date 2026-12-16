@@ -41,6 +41,11 @@ Updates come through Dalamud like any other plugin.
 - `/gf random` picks a random entry from Collections, `/gf random Casual` one from that category, `/gf random outfit` one from the Outfits tab. Or hit the dice button
 - Right-click a card to quickly change its name, collection and outfit, or to apply, take a photo, upload a picture, duplicate or delete it
 - Deleting only works with **Ctrl + click**, so nothing disappears by accident
+- Changed your mind? Hit **Back** (or `/gf undo`) to go back to the look you had before. Press it again to switch back
+- Click the **star** on a card to make it a favorite. With the star button in the toolbar, favorites stay at the top
+- Drag a card onto another one to change the order
+- A red warning sign on a card means something it links to (collection, design, profile ...) was deleted. Renamed stuff keeps working, the name just updates
+- In the settings you can turn on an entry in the server info bar (top right) that shows your current look. Click it to open the window
 
 ### Photos
 

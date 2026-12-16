@@ -27,6 +27,13 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static IDtrBar DtrBar { get; private set; } = null!;
+
+    /// <summary>Ko-fi page – fill in later. While empty, the button says "coming soon".</summary>
+    public const string KoFiUrl = "";
+
+    private Dalamud.Game.Gui.Dtr.IDtrBarEntry? serverBarEntry;
+    private string? serverBarText;
 
     public static Configuration Config { get; private set; } = null!;
 
@@ -111,6 +118,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += OpenSettings;
+        Framework.Update += UpdateServerBar;
     }
 
     public void Dispose()
@@ -118,6 +126,8 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= OpenSettings;
+        Framework.Update -= UpdateServerBar;
+        serverBarEntry?.Remove();
         CommandManager.RemoveHandler(Command);
         CommandManager.RemoveHandler(ShortCommand);
 
@@ -127,6 +137,36 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     public void ToggleMainUi() => MainWindow.Toggle();
+
+    /// <summary>Optional entry in the server info bar showing what you're wearing. Click opens the window.</summary>
+    private void UpdateServerBar(IFramework framework)
+    {
+        if (!Config.ShowInServerBar)
+        {
+            if (serverBarEntry != null)
+            {
+                serverBarEntry.Remove();
+                serverBarEntry = null;
+                serverBarText = null;
+            }
+
+            return;
+        }
+
+        if (serverBarEntry == null)
+        {
+            serverBarEntry = DtrBar.Get("Glamfastic");
+            serverBarEntry.OnClick = _ => ToggleMainUi();
+            serverBarEntry.Tooltip = "Glamfastic – click to open";
+        }
+
+        var text = $"\u2726 {Outfits.CurrentName ?? "Glamfastic"}";
+        if (text != serverBarText)
+        {
+            serverBarText = text;
+            serverBarEntry.Text = text;
+        }
+    }
 
     private void OpenSettings()
     {
@@ -140,6 +180,12 @@ public sealed class Plugin : IDalamudPlugin
         if (args.Length == 0)
         {
             ToggleMainUi();
+            return;
+        }
+
+        if (args.Equals("undo", StringComparison.OrdinalIgnoreCase) || args.Equals("back", StringComparison.OrdinalIgnoreCase))
+        {
+            PrintResult(Outfits.Undo());
             return;
         }
 

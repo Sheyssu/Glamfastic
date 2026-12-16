@@ -14,6 +14,8 @@ public sealed class GlamourerIpc
     private readonly ApiVersion apiVersion;
     private readonly GetDesignList getDesignList;
     private readonly ApplyDesign applyDesign;
+    private readonly GetState getState;
+    private readonly ApplyState applyState;
 
     private DateTime lastCheck = DateTime.MinValue;
     private bool available;
@@ -23,6 +25,8 @@ public sealed class GlamourerIpc
         apiVersion = new ApiVersion(pi);
         getDesignList = new GetDesignList(pi);
         applyDesign = new ApplyDesign(pi);
+        getState = new GetState(pi);
+        applyState = new ApplyState(pi);
     }
 
     public bool Available
@@ -56,6 +60,35 @@ public sealed class GlamourerIpc
         {
             Plugin.Log.Debug(ex, "Glamourer: could not read designs.");
             return new Dictionary<Guid, string>();
+        }
+    }
+
+    /// <summary>Your character's whole current Glamourer state, to put it back later.</summary>
+    public Newtonsoft.Json.Linq.JObject? GetState(int objectIndex)
+    {
+        try
+        {
+            var (ec, state) = getState.Invoke(objectIndex, 0);
+            return ec == GlamourerApiEc.Success ? state : null;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Glamourer: could not read state.");
+            return null;
+        }
+    }
+
+    public string? ApplyState(Newtonsoft.Json.Linq.JObject state, int objectIndex)
+    {
+        try
+        {
+            var ec = applyState.Invoke(state, objectIndex, 0, ApplyFlag.Equipment | ApplyFlag.Customization);
+            return ec is GlamourerApiEc.Success or GlamourerApiEc.NothingDone ? null : $"Glamourer says: {ec}";
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Glamourer: could not restore state.");
+            return "Glamourer is not reachable.";
         }
     }
 

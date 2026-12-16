@@ -149,6 +149,20 @@ public sealed class CustomizePlusIpc
         }
     }
 
+    /// <summary>The profile that's active on your character right now, if any.</summary>
+    public Guid? GetActiveProfile()
+    {
+        try
+        {
+            var (result, id) = getActiveProfile.InvokeFunc(0);
+            return result == Success ? id : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static bool IsForPlayer(Profile profile, string playerName, ushort homeWorld)
         => profile.Characters.Any(c =>
             string.Equals(c.Name, playerName, StringComparison.OrdinalIgnoreCase)

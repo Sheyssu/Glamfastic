@@ -103,6 +103,21 @@ public sealed class MoodlesIpc : IpcBase
         }
     }
 
+    /// <summary>Takes the moodles of one preset/moodle off your character.</summary>
+    public void Remove(Guid id, nint playerAddress)
+    {
+        try
+        {
+            var entry = GetEntries().FirstOrDefault(e => e.Id == id);
+            if (entry != null && entry.Statuses.Count > 0)
+                removeStatuses.InvokeAction(entry.Statuses, playerAddress);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Moodles: could not remove moodles.");
+        }
+    }
+
     private void RemoveOthers(List<Entry> entries, IEnumerable<Guid> otherIds, List<Guid> keep, nint playerAddress)
     {
         var ids = otherIds.ToHashSet();

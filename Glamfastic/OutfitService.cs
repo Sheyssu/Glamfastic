@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Glamfastic.Ipc;
 
 namespace Glamfastic;
 
@@ -17,6 +18,31 @@ public sealed class OutfitService
     private Guid? lastApplied;
     private bool titleSetByUs;
     private bool heelsSetByUs;
+    private string? appliedTitleJson;
+    private string? appliedHeels;
+    private Snapshot? undo;
+
+    /// <summary>Name of the last thing applied (shown in the server info bar).</summary>
+    public string? CurrentName { get; private set; }
+
+    public bool CanUndo => undo != null;
+    public string? UndoName => undo?.Name;
+
+    /// <summary>What your character looked like before the last apply.</summary>
+    private sealed class Snapshot
+    {
+        public string? Name;
+        public Newtonsoft.Json.Linq.JObject? Glamour;
+        public bool Full;
+        public Guid? Collection;
+        public bool CPlusCaptured;
+        public Guid? CPlusProfile;
+        public bool TitleCaptured;
+        public string? TitleJson;
+        public bool HeelsCaptured;
+        public string? Heels;
+        public Guid? MoodleToRemove;
+    }
 
     public OutfitService(Plugin plugin) => this.plugin = plugin;
 
@@ -29,6 +55,7 @@ public sealed class OutfitService
             && outfit.Title.Length == 0 && outfit.HeelsData == null && outfit.MoodleId == null)
             return new ApplyResult(false, $"\"{outfit.Name}\" doesn't have anything set up yet.");
 
+        var snapshot = TakeSnapshot(full: true, outfit.MoodleId);
         var errors = new List<string>();
         var done = new List<string>();
 
@@ -101,6 +128,11 @@ public sealed class OutfitService
 
         ApplyExtras(outfit, done, errors);
         lastApplied = outfit.Id;
+        if (done.Count > 0)
+        {
+            undo = snapshot;
+            CurrentName = outfit.Name;
+        }
 
         if (errors.Count > 0)
         {
@@ -130,6 +162,7 @@ public sealed class OutfitService
             else
             {
                 titleSetByUs = true;
+                appliedTitleJson = HonorificIpc.BuildJson(outfit);
                 done.Add($"title \"{outfit.Title}\"");
             }
         }
@@ -154,6 +187,7 @@ public sealed class OutfitService
             else
             {
                 heelsSetByUs = true;
+                appliedHeels = outfit.HeelsData;
                 done.Add("heels");
             }
         }
@@ -212,8 +246,11 @@ public sealed class OutfitService
         if (!plugin.Glamourer.Available)
             return new ApplyResult(false, "Glamourer is not loaded.");
 
+        var snapshot = TakeSnapshot(full: false, null);
         if (plugin.Glamourer.ApplyDesign(designId, 0) is { } error)
             return new ApplyResult(false, error);
+        undo = snapshot;
+        CurrentName = outfit.Name;
         if (Plugin.ClientState.IsGPosing && Plugin.ObjectTable[GPoseActorIndex] != null)
             plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex);
 
@@ -232,5 +269,106 @@ public sealed class OutfitService
         if (pool.Count > 1)
             pool.RemoveAll(o => o.Id == lastOutfit);
         return pool[random.Next(pool.Count)];
+    }
+
+    private Snapshot TakeSnapshot(bool full, Guid? moodleToRemove)
+    {
+        var snap = new Snapshot { Name = CurrentName, Full = full, MoodleToRemove = moodleToRemove };
+        if (plugin.Glamourer.Available)
+            snap.Glamour = plugin.Glamourer.GetState(0);
+        if (!full)
+            return snap;
+
+        if (plugin.Penumbra.Available)
+            snap.Collection = plugin.Penumbra.GetCurrentCollection()?.Id;
+        if (plugin.CustomizePlus.Available)
+        {
+            snap.CPlusCaptured = true;
+            snap.CPlusProfile = plugin.CustomizePlus.GetActiveProfile();
+        }
+
+        snap.TitleCaptured = true;
+        snap.TitleJson = titleSetByUs ? appliedTitleJson : null;
+        snap.HeelsCaptured = true;
+        snap.Heels = heelsSetByUs ? appliedHeels : null;
+        return snap;
+    }
+
+    /// <summary>Goes back to the look from before the last apply. Pressing it again goes forward again.</summary>
+    public ApplyResult Undo()
+    {
+        var player = Plugin.ObjectTable.LocalPlayer;
+        if (player == null)
+            return new ApplyResult(false, "You're not logged in with a character.");
+        if (undo is not { } snap)
+            return new ApplyResult(false, "There's nothing to go back to yet.");
+
+        // Remember the current look, so "back" can be pressed again to return.
+        var redo = TakeSnapshot(snap.Full, null);
+        var errors = new List<string>();
+
+        if (snap.Full && snap.Collection is { } collection && plugin.Penumbra.Available)
+        {
+            if (plugin.Penumbra.SetCollection(collection, Plugin.Config.CollectionTarget, Plugin.Config.SelectInPenumbraWindow) is { } error)
+                errors.Add(error);
+            else if (Plugin.Config.RedrawAfterCollectionChange && !Plugin.ClientState.IsGPosing)
+                plugin.Penumbra.RedrawPlayer();
+        }
+
+        if (snap.Glamour != null && plugin.Glamourer.Available && plugin.Glamourer.ApplyState(snap.Glamour, 0) is { } glamourError)
+            errors.Add(glamourError);
+
+        if (snap.Full)
+        {
+            var name = player.Name.TextValue;
+            var world = (ushort)player.HomeWorld.RowId;
+            if (snap.CPlusCaptured && plugin.CustomizePlus.Available)
+            {
+                var error = snap.CPlusProfile is { } profile
+                    ? plugin.CustomizePlus.ApplyProfile(profile, name, world)
+                    : plugin.CustomizePlus.TurnOff(name, world);
+                if (error != null)
+                    errors.Add(error);
+            }
+
+            if (snap.TitleCaptured && plugin.Honorific.Available)
+            {
+                if (snap.TitleJson != null)
+                {
+                    plugin.Honorific.SetTitleJson(snap.TitleJson);
+                    titleSetByUs = true;
+                    appliedTitleJson = snap.TitleJson;
+                }
+                else if (titleSetByUs)
+                {
+                    plugin.Honorific.ClearTitle();
+                    titleSetByUs = false;
+                }
+            }
+
+            if (snap.HeelsCaptured && plugin.Heels.Available)
+            {
+                if (snap.Heels != null)
+                {
+                    plugin.Heels.Apply(snap.Heels);
+                    heelsSetByUs = true;
+                    appliedHeels = snap.Heels;
+                }
+                else if (heelsSetByUs)
+                {
+                    plugin.Heels.Clear();
+                    heelsSetByUs = false;
+                }
+            }
+
+            if (snap.MoodleToRemove is { } moodle && plugin.Moodles.Available)
+                plugin.Moodles.Remove(moodle, player.Address);
+        }
+
+        undo = redo;
+        CurrentName = snap.Name;
+        return errors.Count == 0
+            ? new ApplyResult(true, "Back to your previous look.")
+            : new ApplyResult(false, "Partly went back. " + string.Join(" ", errors));
     }
 }

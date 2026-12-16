@@ -103,6 +103,18 @@ public sealed class HonorificIpc : IpcBase
         }
     }
 
+    public void SetTitleJson(string json)
+    {
+        try
+        {
+            setCharacterTitle.InvokeAction(0, json);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Honorific: could not set title.");
+        }
+    }
+
     public void ClearTitle()
     {
         try

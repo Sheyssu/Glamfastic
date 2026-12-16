@@ -123,8 +123,17 @@ public sealed class MainWindow : Window
         statusTime = DateTime.UtcNow;
     }
 
+    private DateTime lastRefresh = DateTime.MinValue;
+
     public override void Draw()
     {
+        // Keep the lists fresh so the warning icons stay up to date.
+        if (DateTime.UtcNow - lastRefresh > TimeSpan.FromSeconds(15))
+        {
+            lastRefresh = DateTime.UtcNow;
+            RefreshLists();
+        }
+
         fileDialog.Draw();
         DrawTitleRow();
         ImGui.Spacing();
@@ -177,6 +186,8 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(ExtrasTooltip());
 
+        DrawKoFiButton();
+
         if (statusMessage.Length > 0 && DateTime.UtcNow - statusTime < TimeSpan.FromSeconds(8))
         {
             Theme.Icon(statusIsError ? FontAwesomeIcon.ExclamationTriangle : FontAwesomeIcon.CheckCircle,
@@ -184,6 +195,21 @@ public sealed class MainWindow : Window
             ImGui.SameLine();
             ImGui.TextColored(statusIsError ? Theme.Bad : Theme.Good, statusMessage);
         }
+    }
+
+    /// <summary>Small Ko-fi button in the top right corner – visible but out of the way.</summary>
+    private void DrawKoFiButton()
+    {
+        var label = "Ko-fi";
+        var width = ImGui.CalcTextSize(label).X + ImGui.GetFrameHeight() + Theme.Scale(12);
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - width));
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(1f, 0.37f, 0.36f, 0.18f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1f, 0.37f, 0.36f, 0.45f));
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Heart, label) && Plugin.KoFiUrl.Length > 0)
+            Dalamud.Utility.Util.OpenLink(Plugin.KoFiUrl);
+        ImGui.PopStyleColor(2);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(Plugin.KoFiUrl.Length > 0 ? "Support Glamfastic on Ko-fi" : "Ko-fi page coming soon");
     }
 
     /// <summary>New / random / reload on the left, search takes the rest – nothing gets cut off.</summary>
@@ -227,6 +253,38 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip("Reload collections, designs, profiles and titles");
 
         ImGui.SameLine();
+        var canUndo = plugin.Outfits.CanUndo;
+        if (!canUndo)
+            ImGui.BeginDisabled();
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Undo, "Back"))
+        {
+            var result = plugin.Outfits.Undo();
+            SetStatus(result.Message, !result.Success);
+        }
+
+        if (!canUndo)
+            ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(canUndo
+                ? "Go back to the look you had before the last apply\n(press again to return) · /gf undo"
+                : "Apply something first, then you can go back here");
+
+        ImGui.SameLine();
+        var favFirst = Plugin.Config.FavoritesFirst;
+        if (favFirst)
+            ImGui.PushStyleColor(ImGuiCol.Button, Theme.AccentDark);
+        if (ImGuiComponents.IconButton("##favfirst", FontAwesomeIcon.Star))
+        {
+            Plugin.Config.FavoritesFirst = !favFirst;
+            Plugin.Config.Save();
+        }
+
+        if (favFirst)
+            ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(favFirst ? "Favorites are shown first (click to turn off)" : "Show favorites first");
+
+        ImGui.SameLine();
         ImGui.SetNextItemWidth(Math.Max(Theme.Scale(120), ImGui.GetContentRegionAvail().X));
         ImGui.InputTextWithHint("##search", "Search …", ref search, 100);
         ImGui.Spacing();
@@ -267,6 +325,14 @@ public sealed class MainWindow : Window
                 DrawEmptyState();
             else
                 DrawOutfitGrid();
+
+            if (draggingId != null)
+            {
+                if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    draggingId = null;
+                else if (CurrentList.FirstOrDefault(o => o.Id == draggingId) is { } dragged)
+                    ImGui.SetTooltip($"Moving \"{dragged.Name}\" – drop it on another card");
+            }
         }
 
         ImGui.EndChild();
@@ -353,12 +419,48 @@ public sealed class MainWindow : Window
         }
     }
 
+    private Guid? draggingId;
+
+    /// <summary>Moves a card to the place of another one (and into its category).</summary>
+    private void MoveCard(Guid sourceId, Outfit target)
+    {
+        var list = CurrentList;
+        var source = list.FirstOrDefault(o => o.Id == sourceId);
+        if (source == null || source == target)
+            return;
+        var from = list.IndexOf(source);
+        var to = list.IndexOf(target);
+        list.RemoveAt(from);
+        to = list.IndexOf(target);
+        list.Insert(from < to + 1 ? to + 1 : to, source);
+        source.Category = target.Category;
+        Plugin.Config.Save();
+    }
+
+    /// <summary>Linked things that don't exist anymore (deleted in the other plugin).</summary>
+    private List<string> BrokenLinks(Outfit outfit)
+    {
+        var list = new List<string>();
+        if (outfit.CollectionId is { } c && plugin.Penumbra.Available && collections.Count > 0 && !collections.ContainsKey(c))
+            list.Add($"• Collection \"{outfit.CollectionName}\" doesn't exist in Penumbra anymore");
+        if (outfit.DesignId is { } d && plugin.Glamourer.Available && designs.Count > 0 && !designs.ContainsKey(d))
+            list.Add($"• Design \"{outfit.DesignName}\" doesn't exist in Glamourer anymore");
+        if (outfit.ProfileId is { } p && plugin.CustomizePlus.Available && profiles.Count > 0 && !profiles.ContainsKey(p))
+            list.Add($"• Customize+ profile \"{outfit.ProfileName}\" doesn't exist anymore");
+        if (outfit.MoodleId is { } m && plugin.Moodles.Available && moodles.Count > 0 && !moodles.ContainsKey(m))
+            list.Add($"• Moodles \"{outfit.MoodleName}\" doesn't exist anymore");
+        return list;
+    }
+
     private void DrawCards(List<Outfit> outfits)
     {
         var width = Plugin.Config.ThumbnailSize * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
         var cardSize = new Vector2(width, width * 4f / 3f);
         var spacing = Theme.Scale(10);
         var perRow = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X + spacing) / (cardSize.X + spacing)));
+
+        if (Plugin.Config.FavoritesFirst)
+            outfits = outfits.OrderByDescending(o => o.Favorite).ToList(); // stable: keeps your order otherwise
 
         for (var i = 0; i < outfits.Count; i++)
         {
@@ -485,10 +587,32 @@ public sealed class MainWindow : Window
 
         var clicked = ImGui.InvisibleButton($"##card_{outfit.Id}", size);
         var hovered = ImGui.IsItemHovered();
-        if (clicked)
+
+        // Star (favorite) sits at the left of the name bar.
+        var starCenter = new Vector2(min.X + Theme.Scale(14), min.Y + pictureHeight + Theme.Scale(5) + lineHeight / 2f);
+        var starHalf = new Vector2(Theme.Scale(10));
+        var starHovered = hovered && ImGui.IsMouseHoveringRect(starCenter - starHalf, starCenter + starHalf);
+
+        if (clicked && starHovered && draggingId == null)
+        {
+            outfit.Favorite = !outfit.Favorite;
+            Plugin.Config.Save();
+        }
+        else if (clicked && draggingId == null)
+        {
             selectedId = outfit.Id;
-        if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+        }
+
+        if (hovered && !starHovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             ApplyOutfit(outfit);
+
+        // Drag & drop: hold the mouse on a card and drag it onto another one.
+        if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 8f))
+            draggingId = outfit.Id;
+        var dropTarget = draggingId != null && draggingId != outfit.Id
+                         && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
+        if (dropTarget && ImGui.IsMouseReleased(ImGuiMouseButton.Left))
+            MoveCard(draggingId!.Value, outfit);
 
         if (ImGui.BeginPopupContextItem($"##ctx_{outfit.Id}"))
         {
@@ -506,10 +630,26 @@ public sealed class MainWindow : Window
         // Name below the picture, so nothing covers the photo
         var barMin = new Vector2(min.X, pictureMax.Y);
         draw.AddRectFilled(barMin, max, Theme.U32(new Vector4(0.05f, 0.04f, 0.07f, 0.85f)), rounding, ImDrawFlags.RoundCornersBottom);
-        var name = Theme.Ellipsize(outfit.Name, size.X - Theme.Scale(12));
+        var name = Theme.Ellipsize(outfit.Name, size.X - Theme.Scale(60));
         var nameSize = ImGui.CalcTextSize(name);
         var nameY = barMin.Y + Theme.Scale(5);
         draw.AddText(new Vector2(min.X + (size.X - nameSize.X) / 2f, nameY), 0xFFFFFFFF, name);
+
+        var starColor = outfit.Favorite ? new Vector4(1f, 0.82f, 0.3f, 1f) : Theme.Muted with { W = starHovered ? 0.9f : 0.45f };
+        Theme.DrawIcon(draw, FontAwesomeIcon.Star, starCenter, Theme.U32(starColor));
+        if (starHovered)
+            ImGui.SetTooltip(outfit.Favorite ? "Remove from favorites" : "Add to favorites");
+
+        var broken = BrokenLinks(outfit);
+        var warnCenter = new Vector2(max.X - Theme.Scale(14), starCenter.Y);
+        var warnHovered = false;
+        if (broken.Count > 0)
+        {
+            Theme.DrawIcon(draw, FontAwesomeIcon.ExclamationTriangle, warnCenter, Theme.U32(Theme.Bad));
+            warnHovered = hovered && ImGui.IsMouseHoveringRect(warnCenter - starHalf, warnCenter + starHalf);
+            if (warnHovered)
+                ImGui.SetTooltip("This won't fully work:\n" + string.Join("\n", broken));
+        }
 
         // Little icons for what's linked – in the bar below the photo, so they don't cover it
         if (badges.Count > 0)
@@ -526,7 +666,11 @@ public sealed class MainWindow : Window
 
         // Hover / selection
         var selected = outfit.Id == selectedId;
-        if (hovered)
+        if (dropTarget)
+        {
+            draw.AddRectFilled(new Vector2(min.X - Theme.Scale(6), min.Y), new Vector2(min.X - Theme.Scale(3), max.Y), Theme.U32(Theme.Accent), 2f);
+        }
+        else if (hovered && draggingId == null && !starHovered && !warnHovered)
         {
             draw.AddRectFilled(min, pictureMax, Theme.U32(new Vector4(0f, 0f, 0f, 0.25f)), rounding, ImDrawFlags.RoundCornersTop);
             var center = min + new Vector2(size.X / 2f, pictureHeight / 2f);
@@ -573,6 +717,17 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemHovered() && !ImGui.IsItemActive())
             ImGui.SetTooltip("Click to rename");
         ImGui.SetWindowFontScale(1f);
+
+        var brokenLinks = BrokenLinks(outfit);
+        if (brokenLinks.Count > 0)
+        {
+            Theme.Icon(FontAwesomeIcon.ExclamationTriangle, Theme.Bad);
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Bad, "This won't fully work:");
+            foreach (var line in brokenLinks)
+                ImGui.TextColored(Theme.Bad, line);
+            ImGui.Spacing();
+        }
 
         // Preview: sized to the photo, so the whole picture shows and there's no border.
         var wrap = GetImage(outfit);
@@ -1099,6 +1254,13 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemDeactivatedAfterEdit())
             cfg.Save();
 
+        var serverBar = cfg.ShowInServerBar;
+        if (ImGui.Checkbox("Show the current look in the server info bar (top right)", ref serverBar))
+        {
+            cfg.ShowInServerBar = serverBar;
+            cfg.Save();
+        }
+
         var close = cfg.CloseWindowAfterApply;
         if (ImGui.Checkbox("Close window after applying an outfit", ref close))
         {
@@ -1109,7 +1271,7 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
         ImGui.Spacing();
         Theme.SectionTitle(FontAwesomeIcon.Terminal, "Commands");
-        ImGui.TextColored(Theme.Muted, "/gf or /glamfastic opens this window.\n/gf <name> applies an outfit right away, handy for macros.\n/gf random picks a random outfit, /gf random <category> one from that category.");
+        ImGui.TextColored(Theme.Muted, "/gf or /glamfastic opens this window.\n/gf <name> applies an outfit right away, handy for macros.\n/gf undo goes back to your previous look.\n/gf random picks a random outfit, /gf random <category> one from that category.");
 
         ImGui.EndChild();
         ImGui.PopStyleVar();

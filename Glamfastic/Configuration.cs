@@ -12,6 +12,7 @@ public sealed class Outfit
     public string Name { get; set; } = "New outfit";
     public string Category { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;
+    public bool Favorite { get; set; }
 
     public Guid? CollectionId { get; set; }
     public string CollectionName { get; set; } = string.Empty;
@@ -97,6 +98,10 @@ public sealed class Configuration : IPluginConfiguration
     public int PhotoMaxSize { get; set; } = 1024;
 
     public float ThumbnailSize { get; set; } = 150f;
+    public bool FavoritesFirst { get; set; } = true;
+
+    /// <summary>Show the current look in the server info bar (top right of the game screen).</summary>
+    public bool ShowInServerBar { get; set; } = false;
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
 }
