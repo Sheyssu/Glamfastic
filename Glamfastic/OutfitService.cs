@@ -353,6 +353,20 @@ public sealed class OutfitService
         return pool[random.Next(pool.Count)];
     }
 
+    /// <summary>
+    /// Puts on a Collections entry, but with one of its linked outfits instead of its own design.
+    /// Mods of both are used.
+    /// </summary>
+    public ApplyResult ApplyWithCollection(Outfit collectionEntry, Outfit outfit)
+    {
+        var combined = collectionEntry.ShallowCopy();
+        combined.Name = $"{collectionEntry.Name} · {outfit.Name}";
+        combined.DesignId = outfit.DesignId;
+        combined.DesignName = outfit.DesignName;
+        combined.Mods = collectionEntry.Mods.Concat(outfit.Mods.Where(m => collectionEntry.Mods.All(c => c.Directory != m.Directory))).ToList();
+        return Apply(combined);
+    }
+
     /// <summary>"Outfits" tab: only puts the Glamourer design on, nothing else gets touched.</summary>
     public ApplyResult ApplyDesignOnly(Outfit outfit)
     {

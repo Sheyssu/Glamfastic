@@ -50,6 +50,11 @@ public sealed class Outfit
     /// <summary>Single Penumbra mods that get switched on (in whatever collection is active) when this is applied.</summary>
     public List<ModLink> Mods { get; set; } = new();
 
+    /// <summary>Outfits tab: the Collections entry this outfit belongs to (shown under that collection).</summary>
+    public Guid? ParentId { get; set; }
+
+    public Outfit ShallowCopy() => (Outfit)MemberwiseClone();
+
     /// <summary>More pictures besides the main one (file names inside the photo folder).</summary>
     public List<string> ExtraImages { get; set; } = new();
 }

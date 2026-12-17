@@ -1094,6 +1094,8 @@ public sealed class MainWindow : Window
             list.Add(FontAwesomeIcon.ShoePrints);
         if (outfit.Mods.Count > 0)
             list.Add(FontAwesomeIcon.PuzzlePiece);
+        if (Plugin.Config.Outfits.Contains(outfit) && Plugin.Config.GlamourOutfits.Any(o => o.ParentId == outfit.Id))
+            list.Add(FontAwesomeIcon.FolderOpen);
         if (outfit.MoodleId != null)
             list.Add(FontAwesomeIcon.Smile);
         return list;
@@ -1314,7 +1316,11 @@ public sealed class MainWindow : Window
             if (arrow != 0)
                 ImGui.SetTooltip(arrow < 0 ? "Previous picture" : "Next picture");
             else
-                ImGui.SetTooltip($"{outfit.Name}\n\nDouble-click to apply · Right-click for more");
+            {
+                var linkedNames = outfitsTab ? new List<string>() : LinkedOutfits(outfit).Select(o => o.Name).ToList();
+                var extra = linkedNames.Count > 0 ? $"\nOutfits: {string.Join(", ", linkedNames)}" : string.Empty;
+                ImGui.SetTooltip($"{outfit.Name}{extra}\n\nDouble-click to apply · Right-click for more");
+            }
         }
 
         DrawPhotoArrows(draw, min, pictureMax, photoIdx, photoCount, hovered && draggingId == null);
@@ -1552,7 +1558,12 @@ public sealed class MainWindow : Window
                 outfit.DesignName = n;
             });
 
+        if (outfitsTab)
+            DrawParentPicker(outfit, labelWidth);
+
         DrawModsSection(outfit);
+        if (!outfitsTab)
+            DrawLinkedOutfits(outfit);
 
         if (!outfitsTab)
         {
@@ -1781,6 +1792,137 @@ public sealed class MainWindow : Window
                     outfit.MoodleId = id;
                     outfit.MoodleName = n;
                 });
+        }
+    }
+
+    // ---------------------------------------------------------------- Outfits under a collection
+
+    private List<Outfit> LinkedOutfits(Outfit collectionEntry)
+        => Plugin.Config.GlamourOutfits.Where(o => o.ParentId == collectionEntry.Id).ToList();
+
+    /// <summary>Outfits tab: which collection entry this outfit belongs to.</summary>
+    private void DrawParentPicker(Outfit outfit, float labelWidth)
+    {
+        var cfg = Plugin.Config;
+        var parent = cfg.Outfits.FirstOrDefault(o => o.Id == outfit.ParentId);
+        FieldLabel(FontAwesomeIcon.FolderOpen, "Collection", labelWidth);
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##parent", parent?.Name ?? "(none)", ImGuiComboFlags.HeightLarge))
+        {
+            if (ImGui.IsWindowAppearing())
+            {
+                comboFilter = string.Empty;
+                ImGui.SetKeyboardFocusHere();
+            }
+
+            ImGui.SetNextItemWidth(-1);
+            ImGui.InputTextWithHint("##filter", "Search …", ref comboFilter, 100);
+            if (ImGui.Selectable("(none)", parent == null))
+            {
+                outfit.ParentId = null;
+                cfg.Save();
+            }
+
+            foreach (var entry in cfg.Outfits)
+            {
+                if (comboFilter.Length > 0 && !entry.Name.Contains(comboFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (ImGui.Selectable($"{entry.Name}##{entry.Id}", entry.Id == outfit.ParentId))
+                {
+                    outfit.ParentId = entry.Id;
+                    cfg.Save();
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Which entry from the Collections tab this outfit belongs to.\nIt then shows up under that entry.");
+    }
+
+    /// <summary>Collections tab: the outfits that belong to this entry, like a little sub-folder.</summary>
+    private void DrawLinkedOutfits(Outfit entry)
+    {
+        var cfg = Plugin.Config;
+        var linked = LinkedOutfits(entry);
+        ImGui.Spacing();
+        var header = linked.Count > 0 ? $"Outfits for this collection ({linked.Count})###linked" : "Outfits for this collection###linked";
+        if (!ImGui.CollapsingHeader(header, linked.Count > 0 ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None))
+            return;
+
+        if (linked.Count == 0)
+        {
+            ImGui.PushTextWrapPos();
+            ImGui.TextColored(Theme.Muted, "Link outfits from the Outfits tab here, so you know which ones go with this collection.");
+            ImGui.PopTextWrapPos();
+        }
+
+        Outfit? unlink = null;
+        var buttonsWidth = IconButtonWidth(FontAwesomeIcon.Play) + IconButtonWidth(FontAwesomeIcon.Times) + ImGui.GetStyle().ItemSpacing.X;
+        foreach (var o in linked)
+        {
+            ImGui.PushID(o.Id.ToString());
+            ImGui.AlignTextToFramePadding();
+            Theme.Icon(FontAwesomeIcon.Tshirt, Theme.Accent);
+            ImGui.SameLine();
+            ImGui.TextUnformatted(Theme.Ellipsize(o.Name, ImGui.GetContentRegionAvail().X - buttonsWidth - ImGui.GetStyle().ItemSpacing.X));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(o.DesignName.Length > 0 ? $"Glamourer design: {o.DesignName}" : o.Name);
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - buttonsWidth);
+            if (ImGuiComponents.IconButton("##wear", FontAwesomeIcon.Play))
+            {
+                var result = plugin.Outfits.ApplyWithCollection(entry, o);
+                SetStatus(result.Message, !result.Success);
+                if (result.Success && cfg.CloseWindowAfterApply)
+                    IsOpen = false;
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Put this on with this collection");
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButton("##unlink", FontAwesomeIcon.Times))
+                unlink = o;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Take it out of this collection (the outfit stays in the Outfits tab)");
+            ImGui.PopID();
+        }
+
+        if (unlink != null)
+        {
+            unlink.ParentId = null;
+            cfg.Save();
+        }
+
+        var candidates = cfg.GlamourOutfits.Where(o => o.ParentId != entry.Id).ToList();
+        ImGui.SetNextItemWidth(-1);
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(candidates.Count == 0))
+        {
+            if (ImGui.BeginCombo("##linkoutfit", candidates.Count == 0 ? "No outfits in the Outfits tab yet" : "Link an outfit …", ImGuiComboFlags.HeightLarge))
+            {
+                if (ImGui.IsWindowAppearing())
+                {
+                    comboFilter = string.Empty;
+                    ImGui.SetKeyboardFocusHere();
+                }
+
+                ImGui.SetNextItemWidth(-1);
+                ImGui.InputTextWithHint("##filter", "Search …", ref comboFilter, 100);
+                foreach (var o in candidates)
+                {
+                    if (comboFilter.Length > 0 && !o.Name.Contains(comboFilter, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var other = o.ParentId is { } pid ? cfg.Outfits.FirstOrDefault(e => e.Id == pid) : null;
+                    var label = other != null ? $"{o.Name}  (now in {other.Name})" : o.Name;
+                    if (ImGui.Selectable($"{label}##{o.Id}"))
+                    {
+                        o.ParentId = entry.Id;
+                        cfg.Save();
+                    }
+                }
+
+                ImGui.EndCombo();
+            }
         }
     }
 
@@ -2158,6 +2300,7 @@ public sealed class MainWindow : Window
         {
             Name = outfit.Name + " (copy)",
             Tags = new List<string>(outfit.Tags),
+            ParentId = outfit.ParentId,
             Mods = outfit.Mods.Select(m => new ModLink
             {
                 Directory = m.Directory,

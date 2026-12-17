@@ -60,6 +60,10 @@ An entry can have more than one picture. Every new photo or upload gets added, a
 
 The pictures are saved in the plugin folder, you can find it under Settings → **Open photo folder**.
 
+### Outfits that belong to a collection
+
+If you use both tabs, you can tell an outfit which collection it belongs to: open the outfit and pick the entry under **Collection**, or open the collection entry and use **Link an outfit …** under **Outfits for this collection**. The collection then shows its outfits like a little sub-folder (and the card gets a folder icon). The play button next to an outfit there puts on the whole collection entry, just with that outfit instead of its own design.
+
 ### Single mods instead of a whole collection
 
 Every entry has a **Mods** part (under the design). Mods you put there get switched on while you wear that entry, in whatever collection is active right now, and they win against everything else. Your collections themselves are never changed, Penumbra's temporary settings are used for that. When you put on something else (or hit **Back**), they get switched off again.
