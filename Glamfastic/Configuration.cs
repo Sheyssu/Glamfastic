@@ -93,6 +93,7 @@ public sealed class AutoRule
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public bool Enabled { get; set; } = true;
+    public string Name { get; set; } = string.Empty;
     public RuleTrigger Trigger { get; set; } = RuleTrigger.EnterZone;
 
     /// <summary>Job for <see cref="RuleTrigger.JobChange"/>. 0 = any job.</summary>

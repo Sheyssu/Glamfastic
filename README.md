@@ -47,6 +47,8 @@ Updates come through Dalamud like any other plugin.
 - Changed your mind? Hit **Back** (or `/gf undo`) to go back to the look you had before. Press it again to switch back
 - Click the **star** on a card to make it a favorite. Favorites always stay at the top
 - Drag a card onto another one to change the order
+- **Ctrl + click** selects several cards, **Shift + click** a whole range. Then you can drag them together, make them favorites, add or remove a tag, put outfits under a collection or delete them all at once
+- New entries, **Save my look** and new rules ask for a name first. Rules show their name at the top
 - A red warning sign on a card means something it links to (collection, design, profile ...) was deleted. Renamed stuff keeps working, the name just updates
 - In the settings you can turn on an entry in the server info bar (top right) that shows your current look. Click it to open the window
 

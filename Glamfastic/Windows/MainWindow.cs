@@ -186,6 +186,7 @@ public sealed class MainWindow : Window
         }
 
         fileDialog.Draw();
+        DrawNamePrompt();
         DrawTitleRow();
         ImGui.Spacing();
 
@@ -259,14 +260,18 @@ public sealed class MainWindow : Window
         ImGui.SameLine(ImGui.GetContentRegionMax().X - newWidth);
         if (Theme.AccentButton(newLabel, new Vector2(newWidth, ImGui.GetFrameHeight())))
         {
-            var zone = AutomationService.ZoneName(Plugin.ClientState.TerritoryType);
-            cfg.Rules.Add(new AutoRule
+            AskName("New rule", $"Rule {cfg.Rules.Count + 1}", name =>
             {
-                Trigger = RuleTrigger.EnterZone,
-                ZoneName = zone,
-                TerritoryId = Plugin.ClientState.TerritoryType,
+                var zone = AutomationService.ZoneName(Plugin.ClientState.TerritoryType);
+                cfg.Rules.Add(new AutoRule
+                {
+                    Name = name,
+                    Trigger = RuleTrigger.EnterZone,
+                    ZoneName = zone,
+                    TerritoryId = Plugin.ClientState.TerritoryType,
+                });
+                cfg.Save();
             });
-            cfg.Save();
         }
 
         ImGui.TextColored(Theme.Muted, "Rules are checked from top to bottom. The first one that fits wins. They don't run in GPose or cutscenes.");
@@ -291,7 +296,7 @@ public sealed class MainWindow : Window
         {
             var rule = cfg.Rules[i];
             ImGui.PushID(rule.Id.ToString());
-            var rowHeight = ImGui.GetFrameHeight() * 2 + ImGui.GetStyle().ItemSpacing.Y + ImGui.GetStyle().WindowPadding.Y * 2;
+            var rowHeight = ImGui.GetFrameHeight() * 3 + ImGui.GetStyle().ItemSpacing.Y * 2 + ImGui.GetStyle().WindowPadding.Y * 2;
             ImGui.PushStyleColor(ImGuiCol.ChildBg, new Vector4(1f, 1f, 1f, rule.Enabled ? 0.05f : 0.02f));
             if (ImGui.BeginChild("##rule", new Vector2(-1, rowHeight), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar))
             {
@@ -322,6 +327,18 @@ public sealed class MainWindow : Window
     {
         var cfg = Plugin.Config;
         var labelWidth = Theme.Scale(60);
+
+        // Name
+        var ruleName = rule.Name;
+        ImGui.SetNextItemWidth(Theme.Scale(260));
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, Vector4.Zero);
+        if (ImGui.InputTextWithHint("##rulename", "Name this rule …", ref ruleName, 60))
+            rule.Name = ruleName;
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            cfg.Save();
+        if (ImGui.IsItemHovered() && !ImGui.IsItemActive())
+            ImGui.SetTooltip("Click to rename");
 
         // Line 1: When ...
         var enabled = rule.Enabled;
@@ -625,11 +642,11 @@ public sealed class MainWindow : Window
         var newLabel = outfitsTab ? "New outfit" : "New collection";
         var newWidth = ImGui.CalcTextSize(newLabel).X + Theme.Scale(24);
         if (Theme.AccentButton(newLabel, new Vector2(newWidth, buttonSize)))
-            CreateOutfit();
+            AskName(newLabel, outfitsTab ? $"Outfit {CurrentList.Count + 1}" : $"Collection {CurrentList.Count + 1}", CreateOutfit);
 
         ImGui.SameLine();
         if (ImGuiComponents.IconButton("##savelook", FontAwesomeIcon.UserPlus))
-            SaveCurrentLook();
+            AskName("Save my look", $"My look {DateTime.Now:yyyy-MM-dd HH:mm}", SaveCurrentLook);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(outfitsTab
                 ? "Save my look\nMake a new outfit from what you're wearing right now\n(saved as a new Glamourer design)"
@@ -886,10 +903,71 @@ public sealed class MainWindow : Window
         SetStatus(added == 1 ? "Added 1 outfit from Glamourer." : $"Added {added} outfits from Glamourer.", false);
     }
 
-    private void SaveCurrentLook()
+    // ---------------------------------------------------------------- Name prompt
+
+    private string namePromptTitle = string.Empty;
+    private string namePromptText = string.Empty;
+    private Action<string>? namePromptDone;
+    private bool namePromptOpen;
+    private bool namePromptTab;
+
+    /// <summary>Asks for a name first, then runs <paramref name="done"/> with it.</summary>
+    private void AskName(string title, string suggestion, Action<string> done)
+    {
+        namePromptTitle = title;
+        namePromptText = suggestion;
+        namePromptDone = done;
+        namePromptTab = outfitsTab;
+        namePromptOpen = true;
+    }
+
+    private void DrawNamePrompt()
+    {
+        if (namePromptOpen)
+        {
+            namePromptOpen = false;
+            ImGui.OpenPopup("##nameprompt");
+        }
+
+        ImGui.SetNextWindowSize(new Vector2(Theme.Scale(340), 0), ImGuiCond.Appearing);
+        if (!ImGui.BeginPopupModal("##nameprompt", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize))
+            return;
+
+        ImGui.TextColored(Theme.Accent, namePromptTitle);
+        ImGui.TextUnformatted("Name:");
+        ImGui.SetNextItemWidth(Theme.Scale(320));
+        if (ImGui.IsWindowAppearing())
+            ImGui.SetKeyboardFocusHere();
+        var enter = ImGui.InputText("##namepromptinput", ref namePromptText, 100, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+        var name = namePromptText.Trim();
+        ImGui.Spacing();
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(name.Length == 0))
+        {
+            if ((Theme.AccentButton("Save", new Vector2(Theme.Scale(100), ImGui.GetFrameHeight())) || enter) && name.Length > 0)
+            {
+                var done = namePromptDone;
+                namePromptDone = null;
+                ImGui.CloseCurrentPopup();
+                var tab = outfitsTab;
+                outfitsTab = namePromptTab;
+                done?.Invoke(name);
+                outfitsTab = tab;
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel", new Vector2(Theme.Scale(100), ImGui.GetFrameHeight())) || ImGui.IsKeyPressed(ImGuiKey.Escape))
+        {
+            namePromptDone = null;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private void SaveCurrentLook(string name)
     {
         var list = CurrentList;
-        var name = $"My look {DateTime.Now:yyyy-MM-dd HH:mm}";
         var (outfit, message) = plugin.Outfits.CaptureCurrentLook(outfitsTab, name);
         SetStatus(message, outfit == null);
         if (outfit == null)
@@ -902,11 +980,11 @@ public sealed class MainWindow : Window
         designs = plugin.Glamourer.GetDesigns();
     }
 
-    private void CreateOutfit()
+    private void CreateOutfit(string name)
     {
         var cfg = Plugin.Config;
         var list = CurrentList;
-        var outfit = new Outfit { Name = outfitsTab ? $"Outfit {list.Count + 1}" : $"Collection {list.Count + 1}" };
+        var outfit = new Outfit { Name = name };
         list.Add(outfit);
         cfg.Save();
         selectedId = outfit.Id;
@@ -942,8 +1020,11 @@ public sealed class MainWindow : Window
 
         if (ImGui.BeginChild("##details", new Vector2(0, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding))
         {
+            var chosen = CurrentList.Where(o => Multi.Contains(o.Id)).ToList();
             var selected = CurrentList.FirstOrDefault(o => o.Id == selectedId);
-            if (selected == null)
+            if (chosen.Count > 1)
+                DrawBulkActions(chosen);
+            else if (selected == null)
                 DrawCenteredHint(FontAwesomeIcon.HandPointer, "Pick an outfit on the left", "or create a new one.");
             else
                 DrawDetails(selected);
@@ -962,7 +1043,7 @@ public sealed class MainWindow : Window
         var width = Theme.Scale(180);
         ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
         if (Theme.AccentButton(outfitsTab ? "Create first outfit" : "Create first entry", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
-            CreateOutfit();
+            AskName(outfitsTab ? "New outfit" : "New collection", outfitsTab ? "Outfit 1" : "Collection 1", CreateOutfit);
         if (outfitsTab)
         {
             ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
@@ -1072,12 +1153,157 @@ public sealed class MainWindow : Window
     private Guid? draggingId;
 
     /// <summary>Moves a card to the place of another one.</summary>
+    // ---------------------------------------------------------------- Multi-select
+
+    private readonly HashSet<Guid> multiCollections = new();
+    private readonly HashSet<Guid> multiOutfits = new();
+    private HashSet<Guid> Multi => outfitsTab ? multiOutfits : multiCollections;
+    private List<Outfit> lastShown = new();
+    private string bulkTag = string.Empty;
+
+    /// <summary>Ctrl+click adds/removes a card, Shift+click selects everything between. Plain click = just this one.</summary>
+    private void SelectCard(Outfit outfit)
+    {
+        var io = ImGui.GetIO();
+        var multi = Multi;
+        if (io.KeyCtrl)
+        {
+            if (multi.Count == 0 && selectedId is { } current && current != outfit.Id)
+                multi.Add(current);
+            if (!multi.Add(outfit.Id))
+                multi.Remove(outfit.Id);
+            selectedId = outfit.Id;
+        }
+        else if (io.KeyShift && selectedId is { } anchor)
+        {
+            var a = lastShown.FindIndex(o => o.Id == anchor);
+            var b = lastShown.FindIndex(o => o.Id == outfit.Id);
+            if (a >= 0 && b >= 0)
+            {
+                foreach (var o in lastShown.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1))
+                    multi.Add(o.Id);
+            }
+        }
+        else
+        {
+            multi.Clear();
+            selectedId = outfit.Id;
+        }
+    }
+
+    /// <summary>Right side when several cards are selected: do things with all of them at once.</summary>
+    private void DrawBulkActions(List<Outfit> chosen)
+    {
+        var cfg = Plugin.Config;
+        ImGui.SetWindowFontScale(1.2f);
+        ImGui.TextUnformatted($"{chosen.Count} selected");
+        ImGui.SetWindowFontScale(1f);
+        ImGui.TextColored(Theme.Muted, "Ctrl+click adds or removes cards, Shift+click selects a range.\nDrag one of them to move them all.");
+        ImGui.Spacing();
+
+        foreach (var o in chosen.Take(12))
+            ImGui.TextColored(Theme.Muted, $"   {o.Name}");
+        if (chosen.Count > 12)
+            ImGui.TextColored(Theme.Muted, $"   … and {chosen.Count - 12} more");
+        ImGui.Spacing();
+
+        var allFav = chosen.All(o => o.Favorite);
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Star, allFav ? "Remove from favorites" : "Make favorites"))
+        {
+            foreach (var o in chosen)
+                o.Favorite = !allFav;
+            cfg.Save();
+        }
+
+        ImGui.SetNextItemWidth(Theme.Scale(180));
+        ImGui.InputTextWithHint("##bulktag", "Tag, e.g. Casual", ref bulkTag, 40);
+        ImGui.SameLine();
+        if (ImGui.Button("Add tag") && bulkTag.Trim().Length > 0)
+        {
+            foreach (var o in chosen.Where(o => !o.HasTag(bulkTag.Trim())))
+                o.Tags.Add(bulkTag.Trim());
+            cfg.Save();
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Remove tag") && bulkTag.Trim().Length > 0)
+        {
+            foreach (var o in chosen)
+                o.Tags.RemoveAll(t => string.Equals(t, bulkTag.Trim(), StringComparison.OrdinalIgnoreCase));
+            cfg.Save();
+        }
+
+        if (outfitsTab)
+        {
+            ImGui.SetNextItemWidth(Theme.Scale(260));
+            if (ImGui.BeginCombo("##bulkparent", "Put under a collection …", ImGuiComboFlags.HeightLarge))
+            {
+                if (ImGui.Selectable("(none)"))
+                {
+                    foreach (var o in chosen)
+                        o.ParentId = null;
+                    cfg.Save();
+                }
+
+                foreach (var entry in cfg.Outfits)
+                {
+                    if (ImGui.Selectable($"{entry.Name}##{entry.Id}"))
+                    {
+                        foreach (var o in chosen)
+                            o.ParentId = entry.Id;
+                        cfg.Save();
+                    }
+                }
+
+                ImGui.EndCombo();
+            }
+        }
+
+        ImGui.Spacing();
+        if (ImGui.Button("Clear selection"))
+            Multi.Clear();
+        ImGui.SameLine();
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Bad with { W = 0.5f });
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Trash, $"Delete {chosen.Count}") && ImGui.GetIO().KeyCtrl)
+        {
+            foreach (var o in chosen)
+            {
+                CameraService.RemoveAllImages(o);
+                CurrentList.Remove(o);
+                foreach (var child in cfg.GlamourOutfits.Where(c => c.ParentId == o.Id))
+                    child.ParentId = null;
+            }
+
+            Multi.Clear();
+            selectedId = null;
+            cfg.Save();
+        }
+
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Hold Ctrl and click to delete all selected");
+    }
+
     private void MoveCard(Guid sourceId, Outfit target)
     {
         var list = CurrentList;
         var source = list.FirstOrDefault(o => o.Id == sourceId);
         if (source == null || source == target)
             return;
+
+        // Several selected: move all of them (in their order) to the target.
+        if (Multi.Count > 1 && Multi.Contains(sourceId) && !Multi.Contains(target.Id))
+        {
+            var moving = list.Where(o => Multi.Contains(o.Id)).ToList();
+            var targetFrom = list.IndexOf(target);
+            var sourceBefore = list.IndexOf(source) < targetFrom;
+            list.RemoveAll(o => Multi.Contains(o.Id));
+            var at = list.IndexOf(target) + (sourceBefore ? 1 : 0);
+            list.InsertRange(at, moving);
+            Plugin.Config.Save();
+            return;
+        }
+
         var from = list.IndexOf(source);
         var to = list.IndexOf(target);
         list.RemoveAt(from);
@@ -1116,6 +1342,7 @@ public sealed class MainWindow : Window
 
         // Favorites always on top. Stable sort, so your own order stays otherwise.
         outfits = outfits.OrderByDescending(o => o.Favorite).ToList();
+        lastShown = outfits;
 
         for (var i = 0; i < outfits.Count; i++)
         {
@@ -1285,7 +1512,7 @@ public sealed class MainWindow : Window
         }
         else if (clicked && draggingId == null)
         {
-            selectedId = outfit.Id;
+            SelectCard(outfit);
         }
 
         if (hovered && !starHovered && arrow == 0 && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
@@ -1350,7 +1577,7 @@ public sealed class MainWindow : Window
         }
 
         // Hover / selection
-        var selected = outfit.Id == selectedId;
+        var selected = outfit.Id == selectedId || Multi.Contains(outfit.Id);
         if (dropTarget)
         {
             draw.AddRectFilled(new Vector2(min.X - Theme.Scale(6), min.Y), new Vector2(min.X - Theme.Scale(3), max.Y), Theme.U32(Theme.Accent), 2f);
