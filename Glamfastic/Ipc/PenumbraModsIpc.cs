@@ -202,7 +202,7 @@ public sealed class PenumbraModsIpc
     /// Switches the given mods on in your current collection (temporarily, with top priority).
     /// Mods from the previous outfit are taken off first. Returns error messages, if any.
     /// </summary>
-    public List<string> Apply(IReadOnlyList<ModLink> mods)
+    public List<string> Apply(IReadOnlyList<ModLink> mods, IReadOnlyCollection<string>? turnOff = null)
     {
         var errors = new List<string>();
         ClearAll();
@@ -248,7 +248,51 @@ public sealed class PenumbraModsIpc
             }
         }
 
+        // Mods from your collection that get in the way: switched off while you wear the outfit.
+        foreach (var dir in turnOff ?? Array.Empty<string>())
+        {
+            try
+            {
+                setTemporaryModSettings.Invoke(collection, dir, false, false, 0, new Dictionary<string, IReadOnlyList<string>>(), Source, Key);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Debug(ex, "Penumbra: could not switch a mod off.");
+            }
+        }
+
         return errors;
+    }
+
+    /// <summary>
+    /// Mods that are on in your current collection and change the same things (items, body parts …)
+    /// as the outfit's mods. Returns (directory, name, what overlaps).
+    /// </summary>
+    public List<(string Directory, string Name, string What)> FindConflicts(IReadOnlyList<ModLink> mods)
+    {
+        var result = new List<(string, string, string)>();
+        if (mods.Count == 0)
+            return result;
+        var own = mods.Select(m => m.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ownItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in mods)
+            ownItems.UnionWith(GetChangedItems(m.Directory));
+        if (ownItems.Count == 0)
+            return result;
+
+        var names = GetMods();
+        foreach (var dir in GetEnabledMods())
+        {
+            if (own.Contains(dir))
+                continue;
+            var overlap = GetChangedItems(dir).Where(ownItems.Contains).ToList();
+            if (overlap.Count == 0)
+                continue;
+            var what = string.Join(", ", overlap.Take(3)) + (overlap.Count > 3 ? " …" : string.Empty);
+            result.Add((dir, names.TryGetValue(dir, out var n) ? n : dir, what));
+        }
+
+        return result;
     }
 
     /// <summary>

@@ -667,6 +667,7 @@ public sealed class MainWindow : Window
         ImGui.InputTextWithHint("##search", "Search …", ref search, 100);
         ImGui.Spacing();
         DrawMissingPluginNotice();
+        DrawConflictNotice();
     }
 
     /// <summary>A clear note at the top if Penumbra or Glamourer isn't there, so nothing fails silently.</summary>
@@ -698,6 +699,51 @@ public sealed class MainWindow : Window
         ImGui.TextColored(Theme.Muted, "Install it through /xlplugins and make sure it's turned on. This note goes away by itself.");
         ImGui.EndGroup();
         ImGui.SetCursorScreenPos(start + new Vector2(0, height + ImGui.GetStyle().ItemSpacing.Y));
+    }
+
+    /// <summary>After putting on an outfit: mods in your collection that change the same things.</summary>
+    private void DrawConflictNotice()
+    {
+        var conflicts = plugin.Outfits.Conflicts;
+        if (conflicts.Count == 0)
+            return;
+
+        var off = plugin.Outfits.ConflictsTurnedOff;
+        var color = off ? Theme.Good : new Vector4(1f, 0.75f, 0.3f, 1f);
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, color with { W = 0.12f });
+        var lines = Math.Min(conflicts.Count, 4) + 2;
+        if (ImGui.BeginChild("##conflicts", new Vector2(-1, ImGui.GetTextLineHeightWithSpacing() * lines + ImGui.GetFrameHeight() + Theme.Scale(16)), true))
+        {
+            Theme.Icon(off ? FontAwesomeIcon.CheckCircle : FontAwesomeIcon.ExclamationTriangle, color);
+            ImGui.SameLine();
+            ImGui.TextColored(color, off
+                ? "These mods from your collection are switched off while you wear this:"
+                : "These mods in your collection change the same things as this outfit:");
+            foreach (var c in conflicts.Take(4))
+                ImGui.TextColored(Theme.Muted, $"   {c.Name}  ({c.What})");
+            if (conflicts.Count > 4)
+                ImGui.TextColored(Theme.Muted, $"   … and {conflicts.Count - 4} more");
+
+            if (off)
+            {
+                if (ImGui.Button("Switch them on again"))
+                    plugin.Outfits.SetConflictsOff(false);
+            }
+            else if (Theme.AccentButton("Turn them off", new Vector2(ImGui.CalcTextSize("Turn them off").X + Theme.Scale(24), ImGui.GetFrameHeight())))
+            {
+                plugin.Outfits.SetConflictsOff(true);
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Only while you wear this outfit. Your collection itself doesn't change.");
+            ImGui.SameLine();
+            if (ImGui.Button("Hide"))
+                plugin.Outfits.DismissConflicts();
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleColor();
+        ImGui.Spacing();
     }
 
     private string ExtrasTooltip()
@@ -2420,6 +2466,18 @@ public sealed class MainWindow : Window
 
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("For the Outfits tab and outfits under a collection.\nTurn off if your outfits should also change race, face, hair etc.");
+
+        ImGui.SetNextItemWidth(Theme.Scale(220));
+        var conflictLabels = new[] { "Do nothing", "Warn me", "Switch them off" };
+        var conflictMode = (int)cfg.ModConflicts;
+        if (ImGui.Combo("When mods in my collection get in the way of an outfit's mods", ref conflictMode, conflictLabels, conflictLabels.Length))
+        {
+            cfg.ModConflicts = (ConflictMode)conflictMode;
+            cfg.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("\"Get in the way\" = they change the same items or body parts.\nSwitched off only while you wear the outfit, your collection stays the same.");
 
         var close = cfg.CloseWindowAfterApply;
         if (ImGui.Checkbox("Close window after applying an outfit", ref close))

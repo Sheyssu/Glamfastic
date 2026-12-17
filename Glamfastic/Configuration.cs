@@ -72,6 +72,13 @@ public sealed class ModLink
     public Dictionary<string, List<string>> Settings { get; set; } = new();
 }
 
+public enum ConflictMode
+{
+    Ignore,
+    Warn,
+    TurnOff,
+}
+
 public enum RuleTrigger
 {
     Login,
@@ -167,6 +174,9 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Outfits tab (and outfits under a collection) only change clothes, never race, face or body.</summary>
     public bool OutfitsClothesOnly { get; set; } = true;
+
+    /// <summary>What to do when mods in your collection change the same things as an outfit's mods.</summary>
+    public ConflictMode ModConflicts { get; set; } = ConflictMode.Warn;
 
     /// <summary>"Rules" tab: put on an entry automatically on login, job/gearset change or when entering a zone.</summary>
     public List<AutoRule> Rules { get; set; } = new();

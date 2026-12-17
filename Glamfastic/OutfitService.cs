@@ -43,10 +43,32 @@ public sealed class OutfitService
         public string? Heels;
         public Guid? MoodleToRemove;
         public List<ModLink> Mods = new();
+        public List<string> TurnedOff = new();
     }
 
     /// <summary>Mods Glamfastic switched on for the last outfit.</summary>
     private List<ModLink> appliedMods = new();
+
+    /// <summary>Collection mods that change the same things as the last outfit's mods.</summary>
+    public List<(string Directory, string Name, string What)> Conflicts { get; private set; } = new();
+
+    /// <summary>Collection mods switched off for the current outfit.</summary>
+    private List<string> turnedOff = new();
+
+    public bool ConflictsTurnedOff => Conflicts.Count > 0 && Conflicts.All(c => turnedOff.Contains(c.Directory));
+
+    /// <summary>Switches the conflicting collection mods off (or on again) while the outfit is worn.</summary>
+    public void SetConflictsOff(bool off)
+    {
+        if (!plugin.Penumbra.Available)
+            return;
+        turnedOff = off ? Conflicts.Select(c => c.Directory).ToList() : new();
+        plugin.PenumbraMods.Apply(appliedMods, turnedOff);
+        if (!Plugin.ClientState.IsGPosing)
+            plugin.Penumbra.RedrawPlayer();
+    }
+
+    public void DismissConflicts() => Conflicts = new();
 
     /// <summary>
     /// Switches the outfit's mods on in whatever collection is active (and the previous outfit's off).
@@ -63,8 +85,20 @@ public sealed class OutfitService
             return false;
         }
 
-        errors.AddRange(plugin.PenumbraMods.Apply(mods));
+        var mode = Plugin.Config.ModConflicts;
+        Conflicts = mode == ConflictMode.Ignore ? new() : plugin.PenumbraMods.FindConflicts(mods);
+        turnedOff = mode == ConflictMode.TurnOff ? Conflicts.Select(c => c.Directory).ToList() : new();
+        errors.AddRange(plugin.PenumbraMods.Apply(mods, turnedOff));
         appliedMods = mods.ToList();
+        if (Conflicts.Count > 0)
+        {
+            var names = string.Join(", ", Conflicts.Select(c => c.Name));
+            if (mode == ConflictMode.TurnOff)
+                Plugin.ChatGui.Print($"[Glamfastic] Switched off while you wear this (same items): {names}");
+            else
+                Plugin.ChatGui.PrintError($"[Glamfastic] These mods in your collection change the same things and may get in the way: {names}. Use \"Turn them off\" in the Glamfastic window.");
+        }
+
         if (mods.Count > 0)
             done.Add(mods.Count == 1 ? "1 mod" : $"{mods.Count} mods");
         return true;
@@ -437,7 +471,7 @@ public sealed class OutfitService
 
     private Snapshot TakeSnapshot(bool full, Guid? moodleToRemove)
     {
-        var snap = new Snapshot { Name = CurrentName, Full = full, MoodleToRemove = moodleToRemove, Mods = appliedMods.ToList() };
+        var snap = new Snapshot { Name = CurrentName, Full = full, MoodleToRemove = moodleToRemove, Mods = appliedMods.ToList(), TurnedOff = turnedOff.ToList() };
         if (plugin.Glamourer.Available)
             snap.Glamour = plugin.Glamourer.GetState(0);
         if (!full)
@@ -480,8 +514,15 @@ public sealed class OutfitService
         }
 
         var modDone = new List<string>();
-        if (!snap.Mods.SequenceEqual(appliedMods) && ApplyMods(snap.Mods, modDone, errors) && !Plugin.ClientState.IsGPosing)
-            plugin.Penumbra.RedrawPlayer();
+        if ((!snap.Mods.SequenceEqual(appliedMods) || !snap.TurnedOff.SequenceEqual(turnedOff)) && plugin.Penumbra.Available)
+        {
+            errors.AddRange(plugin.PenumbraMods.Apply(snap.Mods, snap.TurnedOff));
+            appliedMods = snap.Mods.ToList();
+            turnedOff = snap.TurnedOff.ToList();
+            Conflicts = new();
+            if (!Plugin.ClientState.IsGPosing)
+                plugin.Penumbra.RedrawPlayer();
+        }
 
         if (snap.Glamour != null && plugin.Glamourer.Available && plugin.Glamourer.ApplyState(snap.Glamour, 0) is { } glamourError)
             errors.Add(glamourError);
