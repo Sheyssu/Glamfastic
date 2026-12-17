@@ -1985,6 +1985,14 @@ public sealed class MainWindow : Window
     private List<ModCandidate> detectResults = new();
     private readonly HashSet<string> detectChecked = new(StringComparer.OrdinalIgnoreCase);
     private Guid detectFor;
+    private readonly Dictionary<string, ModLink> detectLinks = new(StringComparer.OrdinalIgnoreCase);
+
+    private ModLink DetectLink(ModCandidate c)
+    {
+        if (!detectLinks.TryGetValue(c.Directory, out var link))
+            detectLinks[c.Directory] = link = plugin.ModDetector.ToLink(c);
+        return link;
+    }
     private bool openDetectPopup;
 
     private void DrawModsSection(Outfit outfit)
@@ -2056,6 +2064,7 @@ public sealed class MainWindow : Window
         {
             detectFor = outfit.Id;
             detectResults = plugin.ModDetector.Detect(outfit);
+            detectLinks.Clear();
             detectChecked.Clear();
             foreach (var c in detectResults.Where(c => c.Preselect))
                 detectChecked.Add(c.Directory);
@@ -2063,7 +2072,9 @@ public sealed class MainWindow : Window
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Looks at the outfit's head, body, hands, legs, feet and glasses\nand finds the mods that change them.");
+            ImGui.SetTooltip(outfitsTab
+                ? "Looks at the outfit's gear, accessories and glasses and finds the mods that change them.\nThe ones that are on right now are ticked."
+                : "Lists every mod that is on in this entry's collection, with its options.");
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(-1);
@@ -2195,7 +2206,7 @@ public sealed class MainWindow : Window
                 var items = detectResults.Where(c => c.Group == group).ToList();
                 if (items.Count == 0)
                     continue;
-                var flags = group == ModDetector.FromActive ? ImGuiTreeNodeFlags.None : ImGuiTreeNodeFlags.DefaultOpen;
+                var flags = ImGuiTreeNodeFlags.DefaultOpen;
                 if (!ImGui.CollapsingHeader($"{group} ({items.Count})", flags))
                     continue;
                 foreach (var c in items)
@@ -2214,6 +2225,19 @@ public sealed class MainWindow : Window
                         ImGui.SameLine();
                         ImGui.TextColored(Theme.Muted, c.Reason);
                     }
+
+                    ImGui.SameLine(ImGui.GetContentRegionMax().X - IconButtonWidth(FontAwesomeIcon.Cog));
+                    ImGui.PushID(c.Directory);
+                    if (ImGuiComponents.IconButton("##detectopts", FontAwesomeIcon.Cog))
+                    {
+                        modGroups = plugin.PenumbraMods.GetOptionGroups(c.Directory);
+                        ImGui.OpenPopup("##modoptions");
+                    }
+
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Pick the mod's options");
+                    DrawModOptionsPopup(DetectLink(c));
+                    ImGui.PopID();
                 }
             }
         }
@@ -2228,7 +2252,7 @@ public sealed class MainWindow : Window
                 foreach (var c in detectResults.Where(c => detectChecked.Contains(c.Directory)))
                 {
                     if (outfit.Mods.All(m => m.Directory != c.Directory))
-                        outfit.Mods.Add(plugin.ModDetector.ToLink(c));
+                        outfit.Mods.Add(DetectLink(c));
                 }
 
                 Plugin.Config.Save();

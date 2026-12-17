@@ -173,10 +173,10 @@ public sealed class PenumbraModsIpc
     }
 
     /// <summary>Directories of all mods that are switched on in the current collection.</summary>
-    public HashSet<string> GetEnabledMods()
+    public HashSet<string> GetEnabledMods(Guid? inCollection = null)
     {
         var result = new HashSet<string>();
-        if (CurrentCollection() is not { } collection)
+        if ((inCollection ?? CurrentCollection()) is not { } collection)
             return result;
         try
         {

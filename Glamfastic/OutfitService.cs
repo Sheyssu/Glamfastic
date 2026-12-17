@@ -414,6 +414,9 @@ public sealed class OutfitService
     /// </summary>
     public void AutoDetectMods(Outfit outfit)
     {
+        // Collection entries switch the whole collection anyway; only outfits look for their mods on their own.
+        if (Plugin.Config.Outfits.Contains(outfit))
+            return;
         if (outfit.ModsDetected || outfit.DesignId == null || !plugin.Penumbra.Available || !plugin.Glamourer.Available)
             return;
         try

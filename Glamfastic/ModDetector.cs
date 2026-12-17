@@ -20,21 +20,23 @@ public sealed class ModCandidate
 
 /// <summary>
 /// Finds the mods that belong to an outfit:
-/// only mods that change the outfit's own pieces (head, body, hands, legs, feet and glasses), found through
-/// Penumbra's "changed items". Body, hair, face and accessory mods are left alone on purpose.
+/// for outfits only mods that change the outfit's own pieces (gear, accessories and glasses), found through
+/// Penumbra's "changed items" (body, hair and face mods are left alone). For collection entries: every
+/// mod that is on in that collection.
 /// </summary>
 public sealed class ModDetector
 {
     public const string FromDesign = "Linked in the Glamourer design";
     public const string FromItems = "Changes the clothes";
-    public const string FromActive = "Other mods that are on right now (hair, body …)";
+    public const string FromActive = "On in this collection";
 
     private readonly Plugin plugin;
 
     public ModDetector(Plugin plugin) => this.plugin = plugin;
 
     /// <summary>Equipment slots that count as "the outfit". Accessories, body, hair etc. are left alone.</summary>
-    private static readonly string[] OutfitSlots = { "Head", "Body", "Hands", "Legs", "Feet" };
+    private static readonly string[] OutfitSlots =
+        { "Head", "Body", "Hands", "Legs", "Feet", "Ears", "Neck", "Wrists", "RFinger", "LFinger" };
 
     public List<ModCandidate> Detect(Outfit outfit)
     {
@@ -45,6 +47,28 @@ public sealed class ModDetector
         var mods = plugin.PenumbraMods.GetMods();
         var enabled = plugin.PenumbraMods.GetEnabledMods();
         var already = outfit.Mods.Select(m => m.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Collections: everything that is on in that collection, all ticked, with its options there.
+        if (Plugin.Config.Outfits.Contains(outfit))
+        {
+            var collectionId = outfit.CollectionId ?? plugin.PenumbraMods.CurrentCollection();
+            foreach (var dir in plugin.PenumbraMods.GetEnabledMods(collectionId)
+                         .Where(d => mods.ContainsKey(d) && !already.Contains(d))
+                         .OrderBy(d => mods[d], StringComparer.OrdinalIgnoreCase))
+            {
+                result.Add(new ModCandidate
+                {
+                    Directory = dir,
+                    Name = mods[dir],
+                    Group = FromActive,
+                    Reason = string.Empty,
+                    Preselect = true,
+                    Settings = plugin.PenumbraMods.FindSettings(dir, collectionId),
+                });
+            }
+
+            return result;
+        }
 
         JObject? look = null;
         if (plugin.Glamourer.Available)
@@ -96,11 +120,8 @@ public sealed class ModDetector
             {
                 if (!seen.Add(dir))
                     continue;
-                // Clear case → ticked: the only mod for this piece, the only one that's on right now,
-                // or the one linked in the Glamourer design.
-                var preselect = distinct.Count == 1
-                                || (linkedOnes.Count == 1 && linkedOnes[0] == dir)
-                                || (linkedOnes.Count == 0 && enabledOnes.Count == 1 && enabledOnes[0] == dir);
+                // Ticked: the mods that are on for this outfit right now (or linked in the Glamourer design).
+                var preselect = enabled.Contains(dir) || linked.ContainsKey(dir);
                 result.Add(new ModCandidate
                 {
                     Directory = dir,
