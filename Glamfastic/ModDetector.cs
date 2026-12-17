@@ -20,10 +20,8 @@ public sealed class ModCandidate
 
 /// <summary>
 /// Finds the mods that belong to an outfit:
-/// 1. mods the Glamourer design already links to,
-/// 2. mods that change the clothes in the design (or on your character), found through Penumbra's
-///    "changed items" – if exactly one mod changes a piece, it's ticked right away,
-/// 3. every other mod that is on in your current collection (hair, face, body …), not ticked.
+/// only mods that change the outfit's own pieces (head, body, hands, legs, feet and glasses), found through
+/// Penumbra's "changed items". Body, hair, face and accessory mods are left alone on purpose.
 /// </summary>
 public sealed class ModDetector
 {
@@ -35,6 +33,9 @@ public sealed class ModDetector
 
     public ModDetector(Plugin plugin) => this.plugin = plugin;
 
+    /// <summary>Equipment slots that count as "the outfit". Accessories, body, hair etc. are left alone.</summary>
+    private static readonly string[] OutfitSlots = { "Head", "Body", "Hands", "Legs", "Feet" };
+
     public List<ModCandidate> Detect(Outfit outfit)
     {
         var result = new List<ModCandidate>();
@@ -44,7 +45,6 @@ public sealed class ModDetector
         var mods = plugin.PenumbraMods.GetMods();
         var enabled = plugin.PenumbraMods.GetEnabledMods();
         var already = outfit.Mods.Select(m => m.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         JObject? look = null;
         if (plugin.Glamourer.Available)
@@ -54,78 +54,63 @@ public sealed class ModDetector
                 : plugin.Glamourer.GetState(0);
         }
 
-        // 1. Mods linked in the Glamourer design
+        // Options saved in the Glamourer design for its linked mods (used if such a mod is found).
+        var linked = new Dictionary<string, Dictionary<string, List<string>>?>(StringComparer.OrdinalIgnoreCase);
         if (look?["Mods"] is JArray designMods)
         {
             foreach (var m in designMods.OfType<JObject>())
             {
                 var dir = (string?)m["Directory"] ?? string.Empty;
-                if (dir.Length == 0 || !mods.ContainsKey(dir) || already.Contains(dir) || !seen.Add(dir))
+                if (dir.Length > 0)
+                    linked[dir] = ReadSettings(m["Settings"] as JObject);
+            }
+        }
+
+        var items = ItemNames(look);
+        if (items.Count == 0)
+            return result;
+
+        var byItem = items.ToDictionary(i => i, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
+        foreach (var dir in mods.Keys)
+        {
+            if (already.Contains(dir))
+                continue;
+            foreach (var changed in plugin.PenumbraMods.GetChangedItems(dir))
+            {
+                foreach (var item in items)
+                {
+                    if (changed.Equals(item, StringComparison.OrdinalIgnoreCase)
+                        || changed.StartsWith(item + " (", StringComparison.OrdinalIgnoreCase))
+                        byItem[item].Add(dir);
+                }
+            }
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (item, dirs) in byItem.OrderBy(kv => kv.Key))
+        {
+            var distinct = dirs.Distinct().ToList();
+            var enabledOnes = distinct.Where(enabled.Contains).ToList();
+            var linkedOnes = distinct.Where(linked.ContainsKey).ToList();
+            foreach (var dir in distinct)
+            {
+                if (!seen.Add(dir))
                     continue;
-                if (m["Remove"]?.Type == JTokenType.Boolean && (bool)m["Remove"]!)
-                    continue;
-                if (m["Enabled"]?.Type == JTokenType.Boolean && !(bool)m["Enabled"]!)
-                    continue;
+                // Clear case → ticked: the only mod for this piece, the only one that's on right now,
+                // or the one linked in the Glamourer design.
+                var preselect = distinct.Count == 1
+                                || (linkedOnes.Count == 1 && linkedOnes[0] == dir)
+                                || (linkedOnes.Count == 0 && enabledOnes.Count == 1 && enabledOnes[0] == dir);
                 result.Add(new ModCandidate
                 {
                     Directory = dir,
                     Name = mods[dir],
-                    Group = FromDesign,
-                    Reason = "linked in Glamourer",
-                    Preselect = true,
-                    Settings = ReadSettings(m["Settings"] as JObject),
+                    Group = FromItems,
+                    Reason = distinct.Count == 1 ? item : $"{item} – one of {distinct.Count} mods",
+                    Preselect = preselect,
+                    Settings = linked.TryGetValue(dir, out var ls) ? ls : null,
                 });
             }
-        }
-
-        // 2. Mods that change the clothes
-        var items = ItemNames(look);
-        if (items.Count > 0)
-        {
-            var byItem = items.ToDictionary(i => i, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
-            foreach (var dir in mods.Keys)
-            {
-                if (already.Contains(dir) || seen.Contains(dir))
-                    continue;
-                foreach (var changed in plugin.PenumbraMods.GetChangedItems(dir))
-                {
-                    foreach (var item in items)
-                    {
-                        if (changed.Equals(item, StringComparison.OrdinalIgnoreCase)
-                            || changed.StartsWith(item + " (", StringComparison.OrdinalIgnoreCase))
-                            byItem[item].Add(dir);
-                    }
-                }
-            }
-
-            foreach (var (item, dirs) in byItem.OrderBy(kv => kv.Key))
-            {
-                var distinct = dirs.Distinct().ToList();
-                var enabledOnes = distinct.Where(enabled.Contains).ToList();
-                foreach (var dir in distinct)
-                {
-                    if (!seen.Add(dir))
-                        continue;
-                    // Only one mod changes this piece (or only one of them is on right now) → tick it.
-                    var preselect = distinct.Count == 1 || (enabledOnes.Count == 1 && enabledOnes[0] == dir);
-                    result.Add(new ModCandidate
-                    {
-                        Directory = dir,
-                        Name = mods[dir],
-                        Group = FromItems,
-                        Reason = distinct.Count == 1 ? item : $"{item} – one of {distinct.Count} mods",
-                        Preselect = preselect,
-                    });
-                }
-            }
-        }
-
-        // 3. Everything else that's on right now
-        foreach (var dir in enabled.OrderBy(d => mods.TryGetValue(d, out var n) ? n : d, StringComparer.OrdinalIgnoreCase))
-        {
-            if (!mods.ContainsKey(dir) || already.Contains(dir) || !seen.Add(dir))
-                continue;
-            result.Add(new ModCandidate { Directory = dir, Name = mods[dir], Group = FromActive, Reason = "on in your collection" });
         }
 
         return result;
@@ -148,8 +133,8 @@ public sealed class ModDetector
     {
         Directory = c.Directory,
         Name = c.Name,
-        // Empty = the options you use for this mod in Penumbra are looked up each time it's applied.
-        Settings = c.Settings is { Count: > 0 } s ? s : new Dictionary<string, List<string>>(),
+        // The options as they are set right now (when the outfit is made), from the design link or Penumbra.
+        Settings = c.Settings is { Count: > 0 } s ? s : plugin.PenumbraMods.FindSettings(c.Directory),
     };
 
     private static Dictionary<string, List<string>>? ReadSettings(JObject? settings)
@@ -176,8 +161,10 @@ public sealed class ModDetector
             equipment = new JObject();
 
         var sheet = Plugin.DataManager.GetExcelSheet<Item>();
-        foreach (var (_, slot) in equipment)
+        foreach (var (slotName, slot) in equipment)
         {
+            if (!OutfitSlots.Contains(slotName, StringComparer.OrdinalIgnoreCase))
+                continue;
             if (slot is not JObject data || data["ItemId"] is not { } idToken)
                 continue;
             if (data["Apply"]?.Type == JTokenType.Boolean && !(bool)data["Apply"]!)

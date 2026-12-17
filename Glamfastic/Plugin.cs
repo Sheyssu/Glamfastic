@@ -160,6 +160,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(ShortCommand);
 
         Automation.Dispose();
+        Outfits.ReleaseHeels();
         PenumbraMods.ClearAll();
         Camera.Dispose();
         MainWindow.Dispose();

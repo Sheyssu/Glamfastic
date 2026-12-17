@@ -106,6 +106,14 @@ public sealed class OutfitService
 
     public OutfitService(Plugin plugin) => this.plugin = plugin;
 
+    /// <summary>Gives heels control back to Simple Heels (when Glamfastic is turned off).</summary>
+    public void ReleaseHeels()
+    {
+        if (heelsSetByUs && plugin.Heels.Available)
+            plugin.Heels.Clear();
+        heelsSetByUs = false;
+    }
+
     public ApplyResult Apply(Outfit outfit) => Apply(outfit, false);
 
     private ApplyResult Apply(Outfit outfit, bool clothesOnly)
@@ -351,18 +359,13 @@ public sealed class OutfitService
                 }
             }
 
-            if (plugin.Heels.Available && plugin.Heels.GetCurrent() is { } heels)
-            {
-                outfit.HeelsData = heels;
-                outfit.HeelsLabel = $"saved {DateTime.Now:g}";
-                got.Add("heels");
-            }
         }
 
         // Outfits tab: also remember the mods that make up these clothes, so they work in any collection.
         if (designOnly && plugin.Penumbra.Available)
         {
             outfit.Mods = plugin.ModDetector.DetectForCurrentLook();
+            outfit.ModsDetected = true;
             if (outfit.Mods.Count > 0)
                 got.Add(outfit.Mods.Count == 1 ? "1 mod" : $"{outfit.Mods.Count} mods");
         }
@@ -415,7 +418,7 @@ public sealed class OutfitService
             return;
         try
         {
-            foreach (var c in plugin.ModDetector.Detect(outfit).Where(c => c.Preselect && c.Group != ModDetector.FromActive))
+            foreach (var c in plugin.ModDetector.Detect(outfit).Where(c => c.Preselect))
                 outfit.Mods.Add(plugin.ModDetector.ToLink(c));
             outfit.ModsDetected = true;
             Plugin.Config.Save();

@@ -66,13 +66,13 @@ Outfits only change clothes by default, so your race, face and body stay the way
 
 ### Single mods instead of a whole collection
 
-Every outfit in the Outfits tab has a **Mods** part (under the design). Collections don't need it, they switch everything anyway. Mods you put there get switched on while you wear that entry, in whatever collection is active right now, and they win against everything else. Your collections themselves are never changed, Penumbra's temporary settings are used for that. When you put on something else (or hit **Back**), they get switched off again.
+Every entry has a **Mods** part (under the design). Mods you put there get switched on while you wear that entry, in whatever collection is active right now, and they win against everything else. Your collections themselves are never changed, Penumbra's temporary settings are used for that. When you put on something else (or hit **Back**), they get switched off again.
 
-- The first time you wear an outfit, Glamfastic finds the clear cases on its own: mods linked in the Glamourer design, and the mod that changes a piece of clothing or glasses (if only one does). The options are the ones you use for that mod in Penumbra
-- **Find mods** looks at the clothes of the outfit and finds the mods that change them. If only one mod changes a piece, it's ticked already. If several do, you pick. Mods that are linked in the Glamourer design are ticked too. Hair, face and body mods can't be found this way, so the list also shows all other mods that are on right now, just tick what you need
+- When you pick a design (or the first time you wear an outfit), Glamfastic finds the mods for the outfit's head, body, hands, legs, feet and glasses on its own, together with the options you have set right now. Body, hair, face and other mods are left alone on purpose, the outfit should only bring its clothes
+- **Find mods** shows what was found. If several mods change the same piece, you pick one there
 - **Add a mod …** lets you pick any mod by hand
 - The cog next to a mod lets you pick its options. If you never picked any, Glamfastic uses the options you have set for that mod in Penumbra (in a collection where the mod is on)
-- **Save my look** in the Outfits tab remembers the matching mods right away
+- **Save my look** in the Outfits tab remembers the matching mods right away. It doesn't save heels anymore, use **Save current heels** for that
 - If mods in your collection change the same things as the outfit's mods (same item, same body part …), you get a note with a **Turn them off** button. They're only off while you wear the outfit, and **Back** brings them back. In the settings you can choose to always switch them off, only warn, or do nothing
 - A mod that isn't installed anymore gets the red warning sign. Renaming a mod is fine
 

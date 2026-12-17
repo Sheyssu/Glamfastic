@@ -633,7 +633,7 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(outfitsTab
                 ? "Save my look\nMake a new outfit from what you're wearing right now\n(saved as a new Glamourer design)"
-                : "Save my look\nMake a new entry from what you're wearing right now:\ncollection, Glamourer look (as a new design), Customize+, title and heels");
+                : "Save my look\nMake a new entry from what you're wearing right now:\ncollection, Glamourer look (as a new design), Customize+ and title");
 
         if (outfitsTab)
         {
@@ -1184,6 +1184,7 @@ public sealed class MainWindow : Window
             {
                 outfit.DesignId = id;
                 outfit.ModsDetected = false;
+                plugin.Outfits.AutoDetectMods(outfit);
                 outfit.DesignName = n;
             });
 
@@ -1603,6 +1604,7 @@ public sealed class MainWindow : Window
             {
                 outfit.DesignId = id;
                 outfit.ModsDetected = false;
+                plugin.Outfits.AutoDetectMods(outfit);
                 outfit.DesignName = n;
             });
 
@@ -1611,8 +1613,7 @@ public sealed class MainWindow : Window
 
         // Single mods only make sense for outfits; collections already switch everything.
         // Old collection entries that still have mods keep the section, so they can be removed.
-        if (outfitsTab || outfit.Mods.Count > 0)
-            DrawModsSection(outfit);
+        DrawModsSection(outfit);
         if (!outfitsTab)
             DrawLinkedOutfits(outfit);
 
@@ -2001,7 +2002,7 @@ public sealed class MainWindow : Window
         }
 
         ImGui.PushTextWrapPos();
-        ImGui.TextColored(Theme.Muted, "These Penumbra mods get switched on while you wear this, in whatever collection is active. Your collections themselves stay unchanged.");
+        ImGui.TextColored(Theme.Muted, "These Penumbra mods get switched on while you wear this, in whatever collection is active. Your collections themselves stay unchanged. Mods for head, body, hands, legs, feet and glasses are found on their own, with the options you have set right now.");
         ImGui.PopTextWrapPos();
 
         ModLink? remove = null;
@@ -2062,7 +2063,7 @@ public sealed class MainWindow : Window
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Looks at the clothes in this outfit and finds the mods that change them.\nAlso lists the other mods that are on right now (hair, body …).");
+            ImGui.SetTooltip("Looks at the outfit's head, body, hands, legs, feet and glasses\nand finds the mods that change them.");
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(-1);
