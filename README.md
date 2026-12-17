@@ -62,7 +62,7 @@ The pictures are saved in the plugin folder, you can find it under Settings → 
 
 ### Outfits that belong to a collection
 
-If you use both tabs, you can tell an outfit which collection it belongs to: open the outfit and pick the entry under **Collection**, or open the collection entry and use **Link an outfit …** under **Outfits for this collection**. The collection then shows its outfits like a little sub-folder (and the card gets a folder icon). The play button next to an outfit there puts on the whole collection entry, just with that outfit instead of its own design.
+Outfits only change clothes by default, so your race, face and body stay the way they are (Settings → "Outfits only change clothes"). If you use both tabs, you can tell an outfit which collection it belongs to: open the outfit and pick the entry under **Collection**, or open the collection entry and use **Link an outfit …** under **Outfits for this collection**. The collection then shows its outfits like a little sub-folder (and the card gets a folder icon). The play button next to an outfit there puts on the whole collection entry, just with that outfit instead of its own design.
 
 ### Single mods instead of a whole collection
 
@@ -70,7 +70,7 @@ Every entry has a **Mods** part (under the design). Mods you put there get switc
 
 - **Find mods** looks at the clothes of the outfit and finds the mods that change them. If only one mod changes a piece, it's ticked already. If several do, you pick. Mods that are linked in the Glamourer design are ticked too. Hair, face and body mods can't be found this way, so the list also shows all other mods that are on right now, just tick what you need
 - **Add a mod …** lets you pick any mod by hand
-- The cog next to a mod lets you pick its options
+- The cog next to a mod lets you pick its options. If you never picked any, Glamfastic uses the options you have set for that mod in Penumbra (in a collection where the mod is on)
 - **Save my look** in the Outfits tab remembers the matching mods right away
 - A mod that isn't installed anymore gets the red warning sign. Renaming a mod is fine
 

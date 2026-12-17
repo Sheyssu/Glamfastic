@@ -2034,7 +2034,7 @@ public sealed class MainWindow : Window
                     continue;
                 if (ImGui.Selectable($"{name}##{dir}"))
                 {
-                    outfit.Mods.Add(new ModLink { Directory = dir, Name = name, Settings = plugin.PenumbraMods.GetCurrentSettings(dir) });
+                    outfit.Mods.Add(new ModLink { Directory = dir, Name = name, Settings = plugin.PenumbraMods.FindSettings(dir) });
                     cfg.Save();
                 }
             }
@@ -2051,6 +2051,14 @@ public sealed class MainWindow : Window
             return;
 
         ImGui.TextColored(Theme.Accent, mod.Name);
+        if (modGroups.Count > 0 && ImGui.SmallButton("Take my current Penumbra settings"))
+        {
+            mod.Settings = plugin.PenumbraMods.FindSettings(mod.Directory);
+            Plugin.Config.Save();
+        }
+
+        if (modGroups.Count > 0 && ImGui.IsItemHovered())
+            ImGui.SetTooltip("Copies the options you use for this mod in Penumbra\n(current collection first, otherwise one where the mod is on)");
         if (modGroups.Count == 0)
             ImGui.TextColored(Theme.Muted, "This mod has no options.");
 
@@ -2397,6 +2405,16 @@ public sealed class MainWindow : Window
             cfg.ShowInServerBar = serverBar;
             cfg.Save();
         }
+
+        var clothesOnly = cfg.OutfitsClothesOnly;
+        if (ImGui.Checkbox("Outfits only change clothes (keep race, face and body)", ref clothesOnly))
+        {
+            cfg.OutfitsClothesOnly = clothesOnly;
+            cfg.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("For the Outfits tab and outfits under a collection.\nTurn off if your outfits should also change race, face, hair etc.");
 
         var close = cfg.CloseWindowAfterApply;
         if (ImGui.Checkbox("Close window after applying an outfit", ref close))

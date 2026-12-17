@@ -180,11 +180,13 @@ public sealed class GlamourerIpc
     }
 
     /// <summary>Applies a design. Returns null on success, otherwise an error message.</summary>
-    public string? ApplyDesign(Guid designId, int objectIndex)
+    /// <param name="clothesOnly">Only the equipment part of the design: race, face, hair etc. stay as they are.</param>
+    public string? ApplyDesign(Guid designId, int objectIndex, bool clothesOnly = false)
     {
         try
         {
-            var ec = applyDesign.Invoke(designId, objectIndex, 0, ApplyFlagEx.DesignDefault);
+            var flags = clothesOnly ? ApplyFlag.Once | ApplyFlag.Equipment : ApplyFlagEx.DesignDefault;
+            var ec = applyDesign.Invoke(designId, objectIndex, 0, flags);
             return ec switch
             {
                 GlamourerApiEc.Success or GlamourerApiEc.NothingDone => null,

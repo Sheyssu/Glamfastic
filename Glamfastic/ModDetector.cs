@@ -148,7 +148,7 @@ public sealed class ModDetector
     {
         Directory = c.Directory,
         Name = c.Name,
-        Settings = c.Settings ?? plugin.PenumbraMods.GetCurrentSettings(c.Directory),
+        Settings = c.Settings is { Count: > 0 } s ? s : plugin.PenumbraMods.FindSettings(c.Directory),
     };
 
     private static Dictionary<string, List<string>>? ReadSettings(JObject? settings)

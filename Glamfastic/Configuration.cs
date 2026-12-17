@@ -163,6 +163,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Show the current look in the server info bar (top right of the game screen).</summary>
     public bool ShowInServerBar { get; set; } = false;
 
+    /// <summary>Outfits tab (and outfits under a collection) only change clothes, never race, face or body.</summary>
+    public bool OutfitsClothesOnly { get; set; } = true;
+
     /// <summary>"Rules" tab: put on an entry automatically on login, job/gearset change or when entering a zone.</summary>
     public List<AutoRule> Rules { get; set; } = new();
     public bool RulesEnabled { get; set; } = true;

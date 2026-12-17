@@ -72,7 +72,9 @@ public sealed class OutfitService
 
     public OutfitService(Plugin plugin) => this.plugin = plugin;
 
-    public ApplyResult Apply(Outfit outfit)
+    public ApplyResult Apply(Outfit outfit) => Apply(outfit, false);
+
+    private ApplyResult Apply(Outfit outfit, bool clothesOnly)
     {
         if (Plugin.ObjectTable.LocalPlayer == null)
             return new ApplyResult(false, "You're not logged in with a character.");
@@ -121,7 +123,7 @@ public sealed class OutfitService
             }
             else
             {
-                var error = plugin.Glamourer.ApplyDesign(designId, 0);
+                var error = plugin.Glamourer.ApplyDesign(designId, 0, clothesOnly);
                 if (error != null)
                 {
                     errors.Add(error);
@@ -131,7 +133,7 @@ public sealed class OutfitService
                     done.Add($"Design \"{outfit.DesignName}\"");
                     // GPose has its own copy of the character – give it the design too.
                     if (Plugin.ClientState.IsGPosing && Plugin.ObjectTable[GPoseActorIndex] != null)
-                        plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex);
+                        plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex, clothesOnly);
                 }
             }
         }
@@ -364,7 +366,8 @@ public sealed class OutfitService
         combined.DesignId = outfit.DesignId;
         combined.DesignName = outfit.DesignName;
         combined.Mods = collectionEntry.Mods.Concat(outfit.Mods.Where(m => collectionEntry.Mods.All(c => c.Directory != m.Directory))).ToList();
-        return Apply(combined);
+        // The outfit only brings its clothes: race, face and body stay the ones of this collection.
+        return Apply(combined, Plugin.Config.OutfitsClothesOnly);
     }
 
     /// <summary>"Outfits" tab: only puts the Glamourer design on, nothing else gets touched.</summary>
@@ -382,12 +385,13 @@ public sealed class OutfitService
         var modErrors = new List<string>();
         if (ApplyMods(outfit.Mods, modDone, modErrors) && !Plugin.ClientState.IsGPosing)
             plugin.Penumbra.RedrawPlayer();
-        if (plugin.Glamourer.ApplyDesign(designId, 0) is { } error)
+        var clothesOnly = Plugin.Config.OutfitsClothesOnly;
+        if (plugin.Glamourer.ApplyDesign(designId, 0, clothesOnly) is { } error)
             return new ApplyResult(false, error);
         undo = snapshot;
         CurrentName = outfit.Name;
         if (Plugin.ClientState.IsGPosing && Plugin.ObjectTable[GPoseActorIndex] != null)
-            plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex);
+            plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex, clothesOnly);
 
         lastOutfit = outfit.Id;
         if (modErrors.Count > 0)

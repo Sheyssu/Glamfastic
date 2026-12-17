@@ -28,6 +28,7 @@ public sealed class PenumbraModsIpc
     private readonly SetTemporaryModSettings setTemporaryModSettings;
     private readonly RemoveAllTemporaryModSettings removeAllTemporaryModSettings;
     private readonly GetCollectionForObject getCollectionForObject;
+    private readonly GetCollections getCollections;
 
     /// <summary>Collections we put temporary settings into (to clean them up again).</summary>
     private readonly HashSet<Guid> touchedCollections = new();
@@ -42,6 +43,46 @@ public sealed class PenumbraModsIpc
         setTemporaryModSettings = new SetTemporaryModSettings(pi);
         removeAllTemporaryModSettings = new RemoveAllTemporaryModSettings(pi);
         getCollectionForObject = new GetCollectionForObject(pi);
+        getCollections = new GetCollections(pi);
+    }
+
+    /// <summary>
+    /// The options a mod should use: taken from a collection where you actually use the mod (switched on).
+    /// Looks at the preferred collection first, then your current one, then all others.
+    /// Empty if the mod isn't switched on anywhere (then Penumbra's defaults are used).
+    /// </summary>
+    public Dictionary<string, List<string>> FindSettings(string directory, Guid? preferred = null)
+    {
+        var order = new List<Guid>();
+        if (preferred is { } p)
+            order.Add(p);
+        if (CurrentCollection() is { } c && !order.Contains(c))
+            order.Add(c);
+        try
+        {
+            order.AddRange(getCollections.Invoke().Keys.Where(k => !order.Contains(k)));
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Penumbra: could not read collections.");
+        }
+
+        foreach (var collection in order)
+        {
+            try
+            {
+                var (ec, settings) = getCurrentModSettings.Invoke(collection, directory, string.Empty, false);
+                if (ec != PenumbraApiEc.Success || settings is not { } s || !s.Item1)
+                    continue;
+                return s.Item3.ToDictionary(kv => kv.Key, kv => kv.Value.ToList());
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Debug(ex, "Penumbra: could not read mod settings.");
+            }
+        }
+
+        return new Dictionary<string, List<string>>();
     }
 
     /// <summary>All installed mods: directory name → display name.</summary>
@@ -179,8 +220,16 @@ public sealed class PenumbraModsIpc
         {
             try
             {
-                var settings = mod.Settings.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value);
+                // No options saved yet: use the ones from a collection where you use this mod.
+                var chosen = mod.Settings.Count > 0 ? mod.Settings : FindSettings(mod.Directory, collection);
+                var settings = chosen.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value);
                 var ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, Priority, settings, Source, Key);
+                if (ec is PenumbraApiEc.OptionGroupMissing or PenumbraApiEc.OptionMissing)
+                {
+                    // The mod's options changed since they were saved: fall back to your current ones.
+                    settings = FindSettings(mod.Directory, collection).ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value);
+                    ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, Priority, settings, Source, Key);
+                }
                 if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
                 {
                     errors.Add(ec == PenumbraApiEc.ModMissing
