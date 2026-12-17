@@ -23,6 +23,7 @@
     "LastUpdate": 1797509929,
     "DownloadLinkInstall": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
     "DownloadLinkUpdate": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
-    "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip"
+    "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
+    "IconUrl": "https://raw.githubusercontent.com/Sheyssu/Glamfastic/main/Glamfastic/images/icon.png"
   }
 ]
