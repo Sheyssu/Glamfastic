@@ -222,19 +222,23 @@ public sealed class PenumbraModsIpc
             {
                 // No options saved yet: use the ones from a collection where you use this mod.
                 var chosen = mod.Settings.Count > 0 ? mod.Settings : FindSettings(mod.Directory, collection);
-                var settings = chosen.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value);
+                var settings = Clean(mod.Directory, chosen);
                 var ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, Priority, settings, Source, Key);
                 if (ec is PenumbraApiEc.OptionGroupMissing or PenumbraApiEc.OptionMissing)
                 {
                     // The mod's options changed since they were saved: fall back to your current ones.
-                    settings = FindSettings(mod.Directory, collection).ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value);
+                    settings = Clean(mod.Directory, FindSettings(mod.Directory, collection));
                     ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, Priority, settings, Source, Key);
                 }
                 if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
                 {
-                    errors.Add(ec == PenumbraApiEc.ModMissing
-                        ? $"Mod \"{mod.Name}\" isn't installed anymore."
-                        : $"Mod \"{mod.Name}\": Penumbra says {ec}.");
+                    errors.Add(ec switch
+                    {
+                        PenumbraApiEc.ModMissing => $"Mod \"{mod.Name}\" isn't installed anymore.",
+                        PenumbraApiEc.TemporarySettingDisallowed =>
+                            $"Mod \"{mod.Name}\" is held by another plugin (probably a Glamourer mod link). Remove that link in Glamourer or here.",
+                        _ => $"Mod \"{mod.Name}\": Penumbra says {ec}.",
+                    });
                 }
             }
             catch (Exception ex)
@@ -245,6 +249,33 @@ public sealed class PenumbraModsIpc
         }
 
         return errors;
+    }
+
+    /// <summary>
+    /// Keeps only groups and options the mod really has (exact spelling), so one outdated option can't make
+    /// Penumbra ignore all of them. Groups without a choice are left to the mod's defaults.
+    /// </summary>
+    private Dictionary<string, IReadOnlyList<string>> Clean(string directory, Dictionary<string, List<string>> settings)
+    {
+        var groups = GetOptionGroups(directory);
+        var result = new Dictionary<string, IReadOnlyList<string>>();
+        foreach (var (group, chosen) in settings)
+        {
+            var match = groups.Keys.FirstOrDefault(g => string.Equals(g, group, StringComparison.OrdinalIgnoreCase));
+            if (match == null)
+                continue;
+            var (options, multi) = groups[match];
+            var valid = chosen
+                .Select(c => options.FirstOrDefault(o => string.Equals(o, c, StringComparison.OrdinalIgnoreCase)))
+                .OfType<string>()
+                .Distinct()
+                .ToList();
+            if (valid.Count == 0 && !multi)
+                continue;
+            result[match] = multi ? valid : new List<string> { valid[^1] };
+        }
+
+        return result;
     }
 
     /// <summary>Takes off all mods Glamfastic switched on. Your collections themselves were never changed.</summary>

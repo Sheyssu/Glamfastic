@@ -130,7 +130,7 @@ public enum PhotoFormat
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 5;
+    public int Version { get; set; } = 6;
 
     /// <summary>"Collections" tab: collection + design + Customize+ + extras.</summary>
     public List<Outfit> Outfits { get; set; } = new();

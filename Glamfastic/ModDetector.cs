@@ -172,7 +172,7 @@ public sealed class ModDetector
     {
         var names = new List<string>();
         if (look?["Equipment"] is not JObject equipment)
-            return names;
+            equipment = new JObject();
 
         var sheet = Plugin.DataManager.GetExcelSheet<Item>();
         foreach (var (_, slot) in equipment)
@@ -197,6 +197,34 @@ public sealed class ModDetector
             var name = row?.Name.ExtractText() ?? string.Empty;
             if (name.Length > 0 && !names.Contains(name))
                 names.Add(name);
+        }
+
+        // Glasses and other face accessories are stored separately ("Bonus").
+        if (look?["Bonus"] is JObject bonus)
+        {
+            var glasses = Plugin.DataManager.GetExcelSheet<Glasses>();
+            foreach (var (_, slot) in bonus)
+            {
+                if (slot is not JObject data || data["BonusId"] is not { } idToken)
+                    continue;
+                if (data["Apply"]?.Type == JTokenType.Boolean && !(bool)data["Apply"]!)
+                    continue;
+                ulong id;
+                try
+                {
+                    id = idToken.Value<ulong>();
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (id == 0 || id > uint.MaxValue)
+                    continue;
+                var name = glasses.GetRowOrDefault((uint)id)?.Name.ExtractText() ?? string.Empty;
+                if (name.Length > 0 && !names.Contains(name))
+                    names.Add(name);
+            }
         }
 
         return names;

@@ -103,6 +103,16 @@ public sealed class Plugin : IDalamudPlugin
             Config.Save();
         }
 
+        if (Config.Version < 6)
+        {
+            // v6: mod options saved by 1.0.18-1.0.22 could come from a collection where the mod was off.
+            // Forget them, so the options you really use in Penumbra are picked up when applying.
+            foreach (var mod in Config.Outfits.Concat(Config.GlamourOutfits).SelectMany(o => o.Mods))
+                mod.Settings.Clear();
+            Config.Version = 6;
+            Config.Save();
+        }
+
         Penumbra = new PenumbraIpc(PluginInterface);
         PenumbraMods = new PenumbraModsIpc(PluginInterface);
         Glamourer = new GlamourerIpc(PluginInterface);
