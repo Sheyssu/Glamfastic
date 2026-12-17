@@ -39,6 +39,7 @@ public sealed class MainWindow : Window
     private Dictionary<Guid, string> designs = new();
     private Dictionary<Guid, string> profiles = new();
     private Dictionary<Guid, string> moodles = new();
+    private Dictionary<string, string> modList = new();
     private List<Glamfastic.Ipc.HonorificIpc.TitleEntry> titles = new();
     private string statusMessage = string.Empty;
     private bool statusIsError;
@@ -106,7 +107,10 @@ public sealed class MainWindow : Window
     private void RefreshLists()
     {
         if (plugin.Penumbra.Available)
+        {
             collections = plugin.Penumbra.GetCollections();
+            modList = plugin.PenumbraMods.GetMods();
+        }
         if (plugin.Glamourer.Available)
             designs = plugin.Glamourer.GetDesigns();
         if (plugin.CustomizePlus.Available)
@@ -134,6 +138,15 @@ public sealed class MainWindow : Window
             {
                 o.ProfileName = pn;
                 changed = true;
+            }
+
+            foreach (var mod in o.Mods)
+            {
+                if (modList.TryGetValue(mod.Directory, out var mn) && mn != mod.Name)
+                {
+                    mod.Name = mn;
+                    changed = true;
+                }
             }
         }
 
@@ -1039,6 +1052,12 @@ public sealed class MainWindow : Window
             list.Add($"• Customize+ profile \"{outfit.ProfileName}\" doesn't exist anymore");
         if (outfit.MoodleId is { } m && plugin.Moodles.Available && moodles.Count > 0 && !moodles.ContainsKey(m))
             list.Add($"• Moodles \"{outfit.MoodleName}\" doesn't exist anymore");
+        if (plugin.Penumbra.Available && modList.Count > 0)
+        {
+            foreach (var mod in outfit.Mods.Where(m => !modList.ContainsKey(m.Directory)))
+                list.Add($"• Mod \"{mod.Name}\" isn't installed anymore");
+        }
+
         return list;
     }
 
@@ -1073,6 +1092,8 @@ public sealed class MainWindow : Window
             list.Add(FontAwesomeIcon.Crown);
         if (outfit.HeelsData != null)
             list.Add(FontAwesomeIcon.ShoePrints);
+        if (outfit.Mods.Count > 0)
+            list.Add(FontAwesomeIcon.PuzzlePiece);
         if (outfit.MoodleId != null)
             list.Add(FontAwesomeIcon.Smile);
         return list;
@@ -1531,6 +1552,8 @@ public sealed class MainWindow : Window
                 outfit.DesignName = n;
             });
 
+        DrawModsSection(outfit);
+
         if (!outfitsTab)
         {
             FieldLabel(FontAwesomeIcon.User, "Customize+", labelWidth);
@@ -1761,6 +1784,262 @@ public sealed class MainWindow : Window
         }
     }
 
+    // ---------------------------------------------------------------- Single mods
+
+    private string modFilter = string.Empty;
+    private Dictionary<string, (string[] Options, bool Multi)> modGroups = new();
+    private List<ModCandidate> detectResults = new();
+    private readonly HashSet<string> detectChecked = new(StringComparer.OrdinalIgnoreCase);
+    private Guid detectFor;
+    private bool openDetectPopup;
+
+    private void DrawModsSection(Outfit outfit)
+    {
+        var cfg = Plugin.Config;
+        if (!plugin.Penumbra.Available && outfit.Mods.Count == 0)
+            return;
+
+        ImGui.Spacing();
+        var header = outfit.Mods.Count > 0 ? $"Mods ({outfit.Mods.Count})###mods" : "Mods###mods";
+        if (!ImGui.CollapsingHeader(header))
+        {
+            DrawDetectPopup();
+            return;
+        }
+
+        ImGui.PushTextWrapPos();
+        ImGui.TextColored(Theme.Muted, "These Penumbra mods get switched on while you wear this, in whatever collection is active. Your collections themselves stay unchanged.");
+        ImGui.PopTextWrapPos();
+
+        ModLink? remove = null;
+        var buttonsWidth = IconButtonWidth(FontAwesomeIcon.Cog) + IconButtonWidth(FontAwesomeIcon.Times) + ImGui.GetStyle().ItemSpacing.X;
+        for (var i = 0; i < outfit.Mods.Count; i++)
+        {
+            var mod = outfit.Mods[i];
+            ImGui.PushID($"mod{i}");
+            var missing = plugin.Penumbra.Available && modList.Count > 0 && !modList.ContainsKey(mod.Directory);
+            ImGui.AlignTextToFramePadding();
+            Theme.Icon(missing ? FontAwesomeIcon.ExclamationTriangle : FontAwesomeIcon.PuzzlePiece, missing ? Theme.Bad : Theme.Accent);
+            ImGui.SameLine();
+            var nameWidth = ImGui.GetContentRegionAvail().X - buttonsWidth - ImGui.GetStyle().ItemSpacing.X;
+            var text = Theme.Ellipsize(mod.Name.Length > 0 ? mod.Name : mod.Directory, nameWidth);
+            if (missing)
+                ImGui.TextColored(Theme.Bad, text);
+            else
+                ImGui.TextUnformatted(text);
+            if (ImGui.IsItemHovered())
+            {
+                var opts = mod.Settings.Where(kv => kv.Value.Count > 0).Select(kv => $"{kv.Key}: {string.Join(", ", kv.Value)}").ToList();
+                ImGui.SetTooltip((missing ? "This mod isn't installed anymore.\n" : string.Empty)
+                                 + mod.Name + (opts.Count > 0 ? "\n\n" + string.Join("\n", opts) : string.Empty));
+            }
+
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - buttonsWidth);
+            if (ImGuiComponents.IconButton("##opts", FontAwesomeIcon.Cog))
+            {
+                modGroups = plugin.PenumbraMods.GetOptionGroups(mod.Directory);
+                ImGui.OpenPopup("##modoptions");
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Pick the mod's options");
+            DrawModOptionsPopup(mod);
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButton("##remove", FontAwesomeIcon.Times))
+                remove = mod;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Remove this mod from the outfit");
+            ImGui.PopID();
+        }
+
+        if (remove != null)
+        {
+            outfit.Mods.Remove(remove);
+            cfg.Save();
+        }
+
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Search, "Find mods"))
+        {
+            detectFor = outfit.Id;
+            detectResults = plugin.ModDetector.Detect(outfit);
+            detectChecked.Clear();
+            foreach (var c in detectResults.Where(c => c.Preselect))
+                detectChecked.Add(c.Directory);
+            openDetectPopup = true;
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Looks at the clothes in this outfit and finds the mods that change them.\nAlso lists the other mods that are on right now (hair, body …).");
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##addmod", "Add a mod …", ImGuiComboFlags.HeightLarge))
+        {
+            if (ImGui.IsWindowAppearing())
+            {
+                modFilter = string.Empty;
+                modList = plugin.PenumbraMods.GetMods();
+                ImGui.SetKeyboardFocusHere();
+            }
+
+            ImGui.SetNextItemWidth(-1);
+            ImGui.InputTextWithHint("##modfilter", "Search …", ref modFilter, 100);
+            foreach (var (dir, name) in modList.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                if (outfit.Mods.Any(m => m.Directory == dir))
+                    continue;
+                if (modFilter.Length > 0 && !name.Contains(modFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (ImGui.Selectable($"{name}##{dir}"))
+                {
+                    outfit.Mods.Add(new ModLink { Directory = dir, Name = name, Settings = plugin.PenumbraMods.GetCurrentSettings(dir) });
+                    cfg.Save();
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        DrawDetectPopup();
+    }
+
+    private void DrawModOptionsPopup(ModLink mod)
+    {
+        if (!ImGui.BeginPopup("##modoptions"))
+            return;
+
+        ImGui.TextColored(Theme.Accent, mod.Name);
+        if (modGroups.Count == 0)
+            ImGui.TextColored(Theme.Muted, "This mod has no options.");
+
+        foreach (var (group, (options, multi)) in modGroups.OrderBy(g => g.Key))
+        {
+            mod.Settings.TryGetValue(group, out var chosen);
+            chosen ??= new List<string>();
+            ImGui.Spacing();
+            ImGui.TextUnformatted(group);
+            if (multi)
+            {
+                foreach (var option in options)
+                {
+                    var on = chosen.Contains(option);
+                    if (ImGui.Checkbox($"{option}##{group}", ref on))
+                    {
+                        if (on)
+                            chosen.Add(option);
+                        else
+                            chosen.Remove(option);
+                        mod.Settings[group] = chosen;
+                        Plugin.Config.Save();
+                    }
+                }
+            }
+            else
+            {
+                ImGui.SetNextItemWidth(Theme.Scale(240));
+                var current = chosen.FirstOrDefault() ?? (options.Length > 0 ? options[0] : string.Empty);
+                if (ImGui.BeginCombo($"##{group}", current))
+                {
+                    foreach (var option in options)
+                    {
+                        if (ImGui.Selectable(option, option == current))
+                        {
+                            mod.Settings[group] = new List<string> { option };
+                            Plugin.Config.Save();
+                        }
+                    }
+
+                    ImGui.EndCombo();
+                }
+            }
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private void DrawDetectPopup()
+    {
+        if (openDetectPopup)
+        {
+            openDetectPopup = false;
+            ImGui.OpenPopup("Find mods##detectmods");
+        }
+
+        ImGui.SetNextWindowSize(new Vector2(Theme.Scale(520), Theme.Scale(520)), ImGuiCond.Appearing);
+        if (!ImGui.BeginPopupModal("Find mods##detectmods"))
+            return;
+
+        var outfit = CurrentList.FirstOrDefault(o => o.Id == detectFor);
+        if (outfit == null)
+        {
+            ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+            return;
+        }
+
+        ImGui.PushTextWrapPos();
+        ImGui.TextUnformatted("Tick the mods that belong to this outfit. Where only one mod changes a piece of clothing, it's ticked already. "
+                              + "If several mods change the same piece, pick the one you want.");
+        ImGui.PopTextWrapPos();
+
+        var footer = ImGui.GetFrameHeightWithSpacing() * 1.6f;
+        if (ImGui.BeginChild("##detectlist", new Vector2(-1, -footer), true))
+        {
+            if (detectResults.Count == 0)
+                ImGui.TextColored(Theme.Muted, "No mods found for this outfit.");
+
+            foreach (var group in new[] { ModDetector.FromDesign, ModDetector.FromItems, ModDetector.FromActive })
+            {
+                var items = detectResults.Where(c => c.Group == group).ToList();
+                if (items.Count == 0)
+                    continue;
+                var flags = group == ModDetector.FromActive ? ImGuiTreeNodeFlags.None : ImGuiTreeNodeFlags.DefaultOpen;
+                if (!ImGui.CollapsingHeader($"{group} ({items.Count})", flags))
+                    continue;
+                foreach (var c in items)
+                {
+                    var on = detectChecked.Contains(c.Directory);
+                    if (ImGui.Checkbox($"{c.Name}##{c.Directory}", ref on))
+                    {
+                        if (on)
+                            detectChecked.Add(c.Directory);
+                        else
+                            detectChecked.Remove(c.Directory);
+                    }
+
+                    if (c.Reason.Length > 0)
+                    {
+                        ImGui.SameLine();
+                        ImGui.TextColored(Theme.Muted, c.Reason);
+                    }
+                }
+            }
+        }
+
+        ImGui.EndChild();
+
+        var count = detectResults.Count(c => detectChecked.Contains(c.Directory));
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(count == 0))
+        {
+            if (Theme.AccentButton(count == 1 ? "Add 1 mod" : $"Add {count} mods", new Vector2(Theme.Scale(140), ImGui.GetFrameHeight() * 1.2f)))
+            {
+                foreach (var c in detectResults.Where(c => detectChecked.Contains(c.Directory)))
+                {
+                    if (outfit.Mods.All(m => m.Directory != c.Directory))
+                        outfit.Mods.Add(plugin.ModDetector.ToLink(c));
+                }
+
+                Plugin.Config.Save();
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel", new Vector2(Theme.Scale(90), ImGui.GetFrameHeight() * 1.2f)))
+            ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
+    }
+
     private string newTag = string.Empty;
 
     /// <summary>Tags of an entry as little chips (click to remove) plus a field to add more.</summary>
@@ -1879,6 +2158,12 @@ public sealed class MainWindow : Window
         {
             Name = outfit.Name + " (copy)",
             Tags = new List<string>(outfit.Tags),
+            Mods = outfit.Mods.Select(m => new ModLink
+            {
+                Directory = m.Directory,
+                Name = m.Name,
+                Settings = m.Settings.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()),
+            }).ToList(),
             Notes = outfit.Notes,
             CollectionId = outfit.CollectionId,
             CollectionName = outfit.CollectionName,

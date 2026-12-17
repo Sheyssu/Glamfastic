@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Dalamud.Plugin;
+using Penumbra.Api.Enums;
+using Penumbra.Api.IpcSubscribers;
+
+namespace Glamfastic.Ipc;
+
+/// <summary>
+/// Single mods instead of whole collections: reads Penumbra's mod list and switches mods on through
+/// Penumbra's temporary mod settings. Temporary settings are never saved into a collection, so your
+/// collections stay exactly as they are.
+/// </summary>
+public sealed class PenumbraModsIpc
+{
+    /// <summary>Lock key for our temporary settings, so only Glamfastic removes them.</summary>
+    private const int Key = 0x47464D53; // "GFMS"
+    private const string Source = "Glamfastic";
+    /// <summary>Outfit mods win against everything else in the collection.</summary>
+    public const int Priority = 100000;
+
+    private readonly GetModList getModList;
+    private readonly GetChangedItems getChangedItems;
+    private readonly GetAvailableModSettings getAvailableModSettings;
+    private readonly GetCurrentModSettings getCurrentModSettings;
+    private readonly GetAllModSettings getAllModSettings;
+    private readonly SetTemporaryModSettings setTemporaryModSettings;
+    private readonly RemoveAllTemporaryModSettings removeAllTemporaryModSettings;
+    private readonly GetCollectionForObject getCollectionForObject;
+
+    /// <summary>Collections we put temporary settings into (to clean them up again).</summary>
+    private readonly HashSet<Guid> touchedCollections = new();
+
+    public PenumbraModsIpc(IDalamudPluginInterface pi)
+    {
+        getModList = new GetModList(pi);
+        getChangedItems = new GetChangedItems(pi);
+        getAvailableModSettings = new GetAvailableModSettings(pi);
+        getCurrentModSettings = new GetCurrentModSettings(pi);
+        getAllModSettings = new GetAllModSettings(pi);
+        setTemporaryModSettings = new SetTemporaryModSettings(pi);
+        removeAllTemporaryModSettings = new RemoveAllTemporaryModSettings(pi);
+        getCollectionForObject = new GetCollectionForObject(pi);
+    }
+
+    /// <summary>All installed mods: directory name → display name.</summary>
+    public Dictionary<string, string> GetMods()
+    {
+        try
+        {
+            return getModList.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Penumbra: could not read mod list.");
+            return new Dictionary<string, string>();
+        }
+    }
+
+    /// <summary>Names of the things a mod changes (items, emotes, …), regardless of its settings.</summary>
+    public IReadOnlyCollection<string> GetChangedItems(string directory)
+    {
+        try
+        {
+            var items = getChangedItems.Invoke(directory, string.Empty);
+            return items?.Keys.ToList() ?? new List<string>();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Penumbra: could not read changed items.");
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>Option groups of a mod: group name → (options, multi selection?).</summary>
+    public Dictionary<string, (string[] Options, bool Multi)> GetOptionGroups(string directory)
+    {
+        var result = new Dictionary<string, (string[], bool)>();
+        try
+        {
+            var groups = getAvailableModSettings.Invoke(directory, string.Empty);
+            if (groups == null)
+                return result;
+            foreach (var (group, data) in groups)
+                result[group] = (data.Item1, data.Item2 is GroupType.Multi or GroupType.Combining);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Penumbra: could not read mod options.");
+        }
+
+        return result;
+    }
+
+    /// <summary>The collection that is really used for your character right now.</summary>
+    public Guid? CurrentCollection()
+    {
+        try
+        {
+            var data = getCollectionForObject.Invoke(0);
+            return data.ObjectValid ? data.EffectiveCollection.Id : null;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Penumbra: could not read the current collection.");
+            return null;
+        }
+    }
+
+    /// <summary>A mod's option settings in the current collection (to start from when you add it).</summary>
+    public Dictionary<string, List<string>> GetCurrentSettings(string directory)
+    {
+        var result = new Dictionary<string, List<string>>();
+        if (CurrentCollection() is not { } collection)
+            return result;
+        try
+        {
+            var (ec, settings) = getCurrentModSettings.Invoke(collection, directory, string.Empty, false);
+            if (ec == PenumbraApiEc.Success && settings != null)
+            {
+                foreach (var (group, options) in settings.Value.Item3)
+                    result[group] = options.ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Penumbra: could not read mod settings.");
+        }
+
+        return result;
+    }
+
+    /// <summary>Directories of all mods that are switched on in the current collection.</summary>
+    public HashSet<string> GetEnabledMods()
+    {
+        var result = new HashSet<string>();
+        if (CurrentCollection() is not { } collection)
+            return result;
+        try
+        {
+            var (ec, all) = getAllModSettings.Invoke(collection, false, false, 0);
+            if (ec == PenumbraApiEc.Success && all != null)
+            {
+                foreach (var (dir, setting) in all)
+                {
+                    if (setting.Item1)
+                        result.Add(dir);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Penumbra: could not read enabled mods.");
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Switches the given mods on in your current collection (temporarily, with top priority).
+    /// Mods from the previous outfit are taken off first. Returns error messages, if any.
+    /// </summary>
+    public List<string> Apply(IReadOnlyList<ModLink> mods)
+    {
+        var errors = new List<string>();
+        ClearAll();
+        if (mods.Count == 0)
+            return errors;
+
+        if (CurrentCollection() is not { } collection)
+        {
+            errors.Add("Couldn't find your character's collection for the mods.");
+            return errors;
+        }
+
+        touchedCollections.Add(collection);
+        foreach (var mod in mods)
+        {
+            try
+            {
+                var settings = mod.Settings.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value);
+                var ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, Priority, settings, Source, Key);
+                if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+                {
+                    errors.Add(ec == PenumbraApiEc.ModMissing
+                        ? $"Mod \"{mod.Name}\" isn't installed anymore."
+                        : $"Mod \"{mod.Name}\": Penumbra says {ec}.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Warning(ex, "Penumbra: could not set temporary mod settings.");
+                errors.Add($"Mod \"{mod.Name}\" couldn't be switched on.");
+            }
+        }
+
+        return errors;
+    }
+
+    /// <summary>Takes off all mods Glamfastic switched on. Your collections themselves were never changed.</summary>
+    public void ClearAll()
+    {
+        foreach (var collection in touchedCollections)
+        {
+            try
+            {
+                removeAllTemporaryModSettings.Invoke(collection, Key);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Debug(ex, "Penumbra: could not remove temporary mod settings.");
+            }
+        }
+
+        touchedCollections.Clear();
+    }
+}

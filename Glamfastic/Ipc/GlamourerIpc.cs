@@ -20,6 +20,7 @@ public sealed class GlamourerIpc
     private readonly GetDesignBase64 getDesignBase64;
     private readonly AddDesign addDesign;
     private readonly GetDesignListExtended getDesignListExtended;
+    private readonly GetDesignJObject getDesignJObject;
 
     private DateTime lastCheck = DateTime.MinValue;
     private bool available;
@@ -35,6 +36,7 @@ public sealed class GlamourerIpc
         getDesignBase64 = new GetDesignBase64(pi);
         addDesign = new AddDesign(pi);
         getDesignListExtended = new GetDesignListExtended(pi);
+        getDesignJObject = new GetDesignJObject(pi);
     }
 
     public bool Available
@@ -68,6 +70,20 @@ public sealed class GlamourerIpc
         {
             Plugin.Log.Debug(ex, "Glamourer: could not read designs.");
             return new Dictionary<Guid, string>();
+        }
+    }
+
+    /// <summary>A design's full data (items, linked mods …).</summary>
+    public Newtonsoft.Json.Linq.JObject? GetDesignJObject(Guid designId)
+    {
+        try
+        {
+            return getDesignJObject.Invoke(designId);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Glamourer: could not read design data.");
+            return null;
         }
     }
 

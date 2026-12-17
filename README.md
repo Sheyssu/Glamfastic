@@ -60,6 +60,16 @@ An entry can have more than one picture. Every new photo or upload gets added, a
 
 The pictures are saved in the plugin folder, you can find it under Settings → **Open photo folder**.
 
+### Single mods instead of a whole collection
+
+Every entry has a **Mods** part (under the design). Mods you put there get switched on while you wear that entry, in whatever collection is active right now, and they win against everything else. Your collections themselves are never changed, Penumbra's temporary settings are used for that. When you put on something else (or hit **Back**), they get switched off again.
+
+- **Find mods** looks at the clothes of the outfit and finds the mods that change them. If only one mod changes a piece, it's ticked already. If several do, you pick. Mods that are linked in the Glamourer design are ticked too. Hair, face and body mods can't be found this way, so the list also shows all other mods that are on right now, just tick what you need
+- **Add a mod …** lets you pick any mod by hand
+- The cog next to a mod lets you pick its options
+- **Save my look** in the Outfits tab remembers the matching mods right away
+- A mod that isn't installed anymore gets the red warning sign. Renaming a mod is fine
+
 ### Moving to another PC
 
 Settings → **Export …** puts all your entries, rules, settings, pictures and the Glamourer designs they use into one .zip file. On the other PC hit **Import …** and pick that file. Glamourer designs get created there if they're missing. Penumbra collections, Customize+ profiles and Moodles can't go into the file, so they're found again by name. Anything that can't be found gets the red warning sign. Entries you already have on that PC stay, and a backup of your old setup is saved before importing.

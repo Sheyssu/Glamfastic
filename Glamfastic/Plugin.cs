@@ -40,6 +40,7 @@ public sealed class Plugin : IDalamudPlugin
     public static Configuration Config { get; private set; } = null!;
 
     public PenumbraIpc Penumbra { get; }
+    public PenumbraModsIpc PenumbraMods { get; }
     public GlamourerIpc Glamourer { get; }
     public CustomizePlusIpc CustomizePlus { get; }
     public HonorificIpc Honorific { get; }
@@ -49,6 +50,7 @@ public sealed class Plugin : IDalamudPlugin
     public CameraService Camera { get; }
     public AutomationService Automation { get; }
     public BackupService Backup { get; }
+    public ModDetector ModDetector { get; }
 
     public readonly WindowSystem WindowSystem = new("Glamfastic");
     public MainWindow MainWindow { get; }
@@ -102,6 +104,7 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         Penumbra = new PenumbraIpc(PluginInterface);
+        PenumbraMods = new PenumbraModsIpc(PluginInterface);
         Glamourer = new GlamourerIpc(PluginInterface);
         CustomizePlus = new CustomizePlusIpc(PluginInterface);
         Honorific = new HonorificIpc(PluginInterface);
@@ -111,6 +114,7 @@ public sealed class Plugin : IDalamudPlugin
         Camera = new CameraService(this);
         Automation = new AutomationService(this);
         Backup = new BackupService(this);
+        ModDetector = new ModDetector(this);
 
         Windows.Theme.Init();
         MainWindow = new MainWindow(this);
@@ -146,6 +150,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(ShortCommand);
 
         Automation.Dispose();
+        PenumbraMods.ClearAll();
         Camera.Dispose();
         MainWindow.Dispose();
         WindowSystem.RemoveAllWindows();

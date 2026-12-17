@@ -42,6 +42,32 @@ public sealed class OutfitService
         public bool HeelsCaptured;
         public string? Heels;
         public Guid? MoodleToRemove;
+        public List<ModLink> Mods = new();
+    }
+
+    /// <summary>Mods Glamfastic switched on for the last outfit.</summary>
+    private List<ModLink> appliedMods = new();
+
+    /// <summary>
+    /// Switches the outfit's mods on in whatever collection is active (and the previous outfit's off).
+    /// Returns true if something changed, so the character needs a redraw.
+    /// </summary>
+    private bool ApplyMods(IReadOnlyList<ModLink> mods, List<string> done, List<string> errors)
+    {
+        if (mods.Count == 0 && appliedMods.Count == 0)
+            return false;
+        if (!plugin.Penumbra.Available)
+        {
+            if (mods.Count > 0)
+                errors.Add("Penumbra is not loaded, so the mods couldn't be switched on.");
+            return false;
+        }
+
+        errors.AddRange(plugin.PenumbraMods.Apply(mods));
+        appliedMods = mods.ToList();
+        if (mods.Count > 0)
+            done.Add(mods.Count == 1 ? "1 mod" : $"{mods.Count} mods");
+        return true;
     }
 
     public OutfitService(Plugin plugin) => this.plugin = plugin;
@@ -52,12 +78,13 @@ public sealed class OutfitService
             return new ApplyResult(false, "You're not logged in with a character.");
 
         if (outfit.CollectionId == null && outfit.DesignId == null && outfit.ProfileId == null && !outfit.ProfileOff
-            && outfit.Title.Length == 0 && outfit.HeelsData == null && outfit.MoodleId == null)
+            && outfit.Title.Length == 0 && outfit.HeelsData == null && outfit.MoodleId == null && outfit.Mods.Count == 0)
             return new ApplyResult(false, $"\"{outfit.Name}\" doesn't have anything set up yet.");
 
         var snapshot = TakeSnapshot(full: true, outfit.MoodleId);
         var errors = new List<string>();
         var done = new List<string>();
+        var redraw = false;
 
         if (outfit.CollectionId is { } collectionId)
         {
@@ -76,11 +103,15 @@ public sealed class OutfitService
                 {
                     done.Add($"Collection \"{outfit.CollectionName}\"");
                     // Penumbra doesn't always redraw on its own – redraw to be safe.
-                    if (Plugin.Config.RedrawAfterCollectionChange && !Plugin.ClientState.IsGPosing)
-                        plugin.Penumbra.RedrawPlayer();
+                    redraw |= Plugin.Config.RedrawAfterCollectionChange;
                 }
             }
         }
+
+        // Single mods go into whatever collection is active now (after switching it).
+        redraw |= ApplyMods(outfit.Mods, done, errors);
+        if (redraw && !Plugin.ClientState.IsGPosing)
+            plugin.Penumbra.RedrawPlayer();
 
         if (outfit.DesignId is { } designId)
         {
@@ -292,6 +323,14 @@ public sealed class OutfitService
             }
         }
 
+        // Outfits tab: also remember the mods that make up these clothes, so they work in any collection.
+        if (designOnly && plugin.Penumbra.Available)
+        {
+            outfit.Mods = plugin.ModDetector.DetectForCurrentLook();
+            if (outfit.Mods.Count > 0)
+                got.Add(outfit.Mods.Count == 1 ? "1 mod" : $"{outfit.Mods.Count} mods");
+        }
+
         if (got.Count == 0)
             return (null, "Couldn't read anything from your character. Are Glamourer/Penumbra loaded?");
 
@@ -325,6 +364,10 @@ public sealed class OutfitService
             return new ApplyResult(false, "Glamourer is not loaded.");
 
         var snapshot = TakeSnapshot(full: false, null);
+        var modDone = new List<string>();
+        var modErrors = new List<string>();
+        if (ApplyMods(outfit.Mods, modDone, modErrors) && !Plugin.ClientState.IsGPosing)
+            plugin.Penumbra.RedrawPlayer();
         if (plugin.Glamourer.ApplyDesign(designId, 0) is { } error)
             return new ApplyResult(false, error);
         undo = snapshot;
@@ -333,6 +376,8 @@ public sealed class OutfitService
             plugin.Glamourer.ApplyDesign(designId, GPoseActorIndex);
 
         lastOutfit = outfit.Id;
+        if (modErrors.Count > 0)
+            return new ApplyResult(false, $"Applied \"{outfit.Name}\", but: {string.Join(" ", modErrors)}");
         return new ApplyResult(true, $"Applied \"{outfit.Name}\".");
     }
 
@@ -351,7 +396,7 @@ public sealed class OutfitService
 
     private Snapshot TakeSnapshot(bool full, Guid? moodleToRemove)
     {
-        var snap = new Snapshot { Name = CurrentName, Full = full, MoodleToRemove = moodleToRemove };
+        var snap = new Snapshot { Name = CurrentName, Full = full, MoodleToRemove = moodleToRemove, Mods = appliedMods.ToList() };
         if (plugin.Glamourer.Available)
             snap.Glamour = plugin.Glamourer.GetState(0);
         if (!full)
@@ -392,6 +437,10 @@ public sealed class OutfitService
             else if (Plugin.Config.RedrawAfterCollectionChange && !Plugin.ClientState.IsGPosing)
                 plugin.Penumbra.RedrawPlayer();
         }
+
+        var modDone = new List<string>();
+        if (!snap.Mods.SequenceEqual(appliedMods) && ApplyMods(snap.Mods, modDone, errors) && !Plugin.ClientState.IsGPosing)
+            plugin.Penumbra.RedrawPlayer();
 
         if (snap.Glamour != null && plugin.Glamourer.Available && plugin.Glamourer.ApplyState(snap.Glamour, 0) is { } glamourError)
             errors.Add(glamourError);

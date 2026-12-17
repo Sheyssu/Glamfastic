@@ -215,11 +215,12 @@ public sealed class BackupService
         return added;
     }
 
-    /// <summary>Collections, Customize+ profiles and Moodles that don't exist with the same id are looked up by name.</summary>
+    /// <summary>Collections, Customize+ profiles, Moodles and mods that don't exist with the same id are looked up by name.</summary>
     private int RelinkByName(Configuration imported)
     {
         var count = 0;
         var collections = plugin.Penumbra.Available ? plugin.Penumbra.GetCollections() : new();
+        var mods = plugin.Penumbra.Available ? plugin.PenumbraMods.GetMods() : new();
         var profiles = plugin.CustomizePlus.Available
             ? plugin.CustomizePlus.GetProfiles().GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Name)
             : new();
@@ -245,6 +246,19 @@ public sealed class BackupService
             {
                 o.MoodleId = m;
                 count++;
+            }
+
+            o.Mods ??= new();
+            foreach (var mod in o.Mods)
+            {
+                if (mods.Count == 0 || mods.ContainsKey(mod.Directory))
+                    continue;
+                var match = mods.FirstOrDefault(kv => string.Equals(kv.Value, mod.Name, StringComparison.OrdinalIgnoreCase));
+                if (match.Key != null)
+                {
+                    mod.Directory = match.Key;
+                    count++;
+                }
             }
         }
 

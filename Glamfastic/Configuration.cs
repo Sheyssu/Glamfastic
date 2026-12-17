@@ -47,8 +47,22 @@ public sealed class Outfit
     /// <summary>File name of the preview picture inside the plugin's photo folder.</summary>
     public string? ImageFile { get; set; }
 
+    /// <summary>Single Penumbra mods that get switched on (in whatever collection is active) when this is applied.</summary>
+    public List<ModLink> Mods { get; set; } = new();
+
     /// <summary>More pictures besides the main one (file names inside the photo folder).</summary>
     public List<string> ExtraImages { get; set; } = new();
+}
+
+/// <summary>A Penumbra mod with the options it should use.</summary>
+[Serializable]
+public sealed class ModLink
+{
+    /// <summary>Mod folder name – this is how Penumbra knows the mod, it stays the same when you rename it.</summary>
+    public string Directory { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    /// <summary>Option group → chosen options.</summary>
+    public Dictionary<string, List<string>> Settings { get; set; } = new();
 }
 
 public enum RuleTrigger
