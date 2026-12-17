@@ -347,9 +347,10 @@ public sealed class MainWindow : Window
         DrawRuleCondition(rule);
 
         // Buttons on the right of line 1
-        var buttonWidth = ImGui.GetFrameHeight();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - buttonWidth * 4 - spacing * 3);
+        var buttonsWidth = IconButtonWidth(FontAwesomeIcon.ArrowUp) + IconButtonWidth(FontAwesomeIcon.ArrowDown)
+                           + IconButtonWidth(FontAwesomeIcon.Play) + IconButtonWidth(FontAwesomeIcon.Trash) + spacing * 3;
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - buttonsWidth - Theme.Scale(2)));
         using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(index == 0))
         {
             if (ImGuiComponents.IconButton("##up", FontAwesomeIcon.ArrowUp))
@@ -400,6 +401,13 @@ public sealed class MainWindow : Window
         ImGui.TextUnformatted("Put on");
         ImGui.SameLine(labelWidth + ImGui.GetFrameHeight());
         DrawRuleEntryPicker(rule);
+    }
+
+    /// <summary>Real width of an icon button (icons have different widths).</summary>
+    private static float IconButtonWidth(FontAwesomeIcon icon)
+    {
+        using (Plugin.PluginInterface.UiBuilder.IconFontHandle.Push())
+            return ImGui.CalcTextSize(icon.ToIconString()).X + ImGui.GetStyle().FramePadding.X * 2;
     }
 
     private void DrawRuleCondition(AutoRule rule)
@@ -593,7 +601,7 @@ public sealed class MainWindow : Window
             Dalamud.Utility.Util.OpenLink(Plugin.KoFiUrl);
         ImGui.PopStyleColor(2);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(Plugin.KoFiUrl.Length > 0 ? "Support Glamfastic on Ko-fi" : "Ko-fi page coming soon");
+            ImGui.SetTooltip("Support Glamfastic on Ko-fi\n" + Plugin.KoFiUrl);
     }
 
     /// <summary>New / random / reload on the left, search takes the rest – nothing gets cut off.</summary>
@@ -613,6 +621,16 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip(outfitsTab
                 ? "Save my look\nMake a new outfit from what you're wearing right now\n(saved as a new Glamourer design)"
                 : "Save my look\nMake a new entry from what you're wearing right now:\ncollection, Glamourer look (as a new design), Customize+, title and heels");
+
+        if (outfitsTab)
+        {
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButton("##glamimport", FontAwesomeIcon.FileImport))
+                OpenGlamourerImport();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Import from Glamourer\nAdd many (or all) of your Glamourer designs at once");
+            DrawGlamourerImportPopup();
+        }
 
         ImGui.SameLine();
         var canUndo = plugin.Outfits.CanUndo;
@@ -635,6 +653,38 @@ public sealed class MainWindow : Window
         ImGui.SetNextItemWidth(Math.Max(Theme.Scale(120), ImGui.GetContentRegionAvail().X));
         ImGui.InputTextWithHint("##search", "Search …", ref search, 100);
         ImGui.Spacing();
+        DrawMissingPluginNotice();
+    }
+
+    /// <summary>A clear note at the top if Penumbra or Glamourer isn't there, so nothing fails silently.</summary>
+    private void DrawMissingPluginNotice()
+    {
+        var missing = new List<string>();
+        if (!outfitsTab && !plugin.Penumbra.Available)
+            missing.Add("Penumbra isn't installed or not loaded, so collections can't be switched.");
+        if (!plugin.Glamourer.Available)
+            missing.Add(outfitsTab
+                ? "Glamourer isn't installed or not loaded, so these outfits can't be applied."
+                : "Glamourer isn't installed or not loaded, so designs can't be applied.");
+        if (missing.Count == 0)
+            return;
+
+        var pad = Theme.Scale(8);
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var lineHeight = ImGui.GetTextLineHeightWithSpacing();
+        var height = pad * 2 + lineHeight * (missing.Count + 1);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(start, start + new Vector2(width, height), Theme.U32(Theme.Bad with { W = 0.15f }), 6f);
+        draw.AddRect(start, start + new Vector2(width, height), Theme.U32(Theme.Bad with { W = 0.6f }), 6f);
+        ImGui.SetCursorScreenPos(start + new Vector2(pad, pad));
+        ImGui.BeginGroup();
+        Theme.Icon(FontAwesomeIcon.ExclamationTriangle, Theme.Bad);
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Bad, string.Join("\n", missing));
+        ImGui.TextColored(Theme.Muted, "Install it through /xlplugins and make sure it's turned on. This note goes away by itself.");
+        ImGui.EndGroup();
+        ImGui.SetCursorScreenPos(start + new Vector2(0, height + ImGui.GetStyle().ItemSpacing.Y));
     }
 
     private string ExtrasTooltip()
@@ -645,6 +695,136 @@ public sealed class MainWindow : Window
                + Line("Honorific", plugin.Honorific.Available) + "\n"
                + Line("Simple Heels", plugin.Heels.Available) + "\n"
                + Line("Moodles", plugin.Moodles.Available);
+    }
+
+    // ---------------------------------------------------------------- Glamourer bulk import
+
+    private List<(Guid Id, string Name, string Path)> importDesigns = new();
+    private readonly HashSet<Guid> importSelection = new();
+    private string importFilter = string.Empty;
+    private bool importFolderAsTag = true;
+    private bool openImportPopup;
+
+    private void OpenGlamourerImport()
+    {
+        importDesigns = plugin.Glamourer.Available
+            ? plugin.Glamourer.GetDesignsWithPaths().OrderBy(d => d.Path, StringComparer.OrdinalIgnoreCase).ToList()
+            : new();
+        var existing = Plugin.Config.GlamourOutfits.Select(o => o.DesignId).OfType<Guid>().ToHashSet();
+        importSelection.Clear();
+        foreach (var d in importDesigns.Where(d => !existing.Contains(d.Id)))
+            importSelection.Add(d.Id);
+        importFilter = string.Empty;
+        openImportPopup = true;
+    }
+
+    private void DrawGlamourerImportPopup()
+    {
+        if (openImportPopup)
+        {
+            openImportPopup = false;
+            ImGui.OpenPopup("Import from Glamourer##glamimportpopup");
+        }
+
+        ImGui.SetNextWindowSize(new Vector2(Theme.Scale(460), Theme.Scale(480)), ImGuiCond.Appearing);
+        if (!ImGui.BeginPopupModal("Import from Glamourer##glamimportpopup"))
+            return;
+
+        if (!plugin.Glamourer.Available)
+        {
+            ImGui.TextColored(Theme.Bad, "Glamourer isn't installed or not loaded.");
+        }
+        else if (importDesigns.Count == 0)
+        {
+            ImGui.TextColored(Theme.Muted, "You don't have any Glamourer designs yet.");
+        }
+        else
+        {
+            var existing = Plugin.Config.GlamourOutfits.Select(o => o.DesignId).OfType<Guid>().ToHashSet();
+            ImGui.TextWrapped("Pick the designs you want as outfits. New ones are already ticked.");
+            ImGui.SetNextItemWidth(-1);
+            ImGui.InputTextWithHint("##importfilter", "Search …", ref importFilter, 100);
+            var visible = importDesigns.Where(d => !existing.Contains(d.Id)
+                                                   && (importFilter.Length == 0 || d.Path.Contains(importFilter, StringComparison.OrdinalIgnoreCase)))
+                                       .ToList();
+            if (ImGui.SmallButton("Tick all"))
+                foreach (var d in visible)
+                    importSelection.Add(d.Id);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Untick all"))
+                foreach (var d in visible)
+                    importSelection.Remove(d.Id);
+            ImGui.SameLine();
+            ImGui.Checkbox("Glamourer folder becomes a tag", ref importFolderAsTag);
+
+            var footer = ImGui.GetFrameHeightWithSpacing() * 1.6f;
+            if (ImGui.BeginChild("##importlist", new Vector2(-1, -footer), true))
+            {
+                foreach (var d in importDesigns)
+                {
+                    if (importFilter.Length > 0 && !d.Path.Contains(importFilter, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (existing.Contains(d.Id))
+                    {
+                        ImGui.TextColored(Theme.Muted, $"   {d.Path}  (already added)");
+                        continue;
+                    }
+
+                    var ticked = importSelection.Contains(d.Id);
+                    if (ImGui.Checkbox($"{d.Path}##{d.Id}", ref ticked))
+                    {
+                        if (ticked)
+                            importSelection.Add(d.Id);
+                        else
+                            importSelection.Remove(d.Id);
+                    }
+                }
+            }
+
+            ImGui.EndChild();
+        }
+
+        var count = importDesigns.Count(d => importSelection.Contains(d.Id)
+                                            && !Plugin.Config.GlamourOutfits.Any(o => o.DesignId == d.Id));
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(count == 0))
+        {
+            if (Theme.AccentButton(count == 1 ? "Add 1 outfit" : $"Add {count} outfits", new Vector2(Theme.Scale(160), ImGui.GetFrameHeight() * 1.2f)))
+            {
+                AddImportedDesigns();
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel", new Vector2(Theme.Scale(90), ImGui.GetFrameHeight() * 1.2f)))
+            ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
+    }
+
+    private void AddImportedDesigns()
+    {
+        var cfg = Plugin.Config;
+        var existing = cfg.GlamourOutfits.Select(o => o.DesignId).OfType<Guid>().ToHashSet();
+        var added = 0;
+        foreach (var d in importDesigns.Where(d => importSelection.Contains(d.Id) && !existing.Contains(d.Id)))
+        {
+            var outfit = new Outfit { Name = d.Name, DesignId = d.Id, DesignName = d.Name };
+            if (importFolderAsTag)
+            {
+                var slash = d.Path.LastIndexOf('/');
+                var folder = slash > 0 ? d.Path[..slash] : string.Empty;
+                var top = folder.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+                if (!string.IsNullOrEmpty(top))
+                    outfit.Tags.Add(top);
+            }
+
+            cfg.GlamourOutfits.Add(outfit);
+            added++;
+        }
+
+        cfg.Save();
+        designs = plugin.Glamourer.GetDesigns();
+        SetStatus(added == 1 ? "Added 1 outfit from Glamourer." : $"Added {added} outfits from Glamourer.", false);
     }
 
     private void SaveCurrentLook()
@@ -724,6 +904,12 @@ public sealed class MainWindow : Window
         ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
         if (Theme.AccentButton(outfitsTab ? "Create first outfit" : "Create first entry", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
             CreateOutfit();
+        if (outfitsTab)
+        {
+            ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
+            if (ImGui.Button("Import from Glamourer", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
+                OpenGlamourerImport();
+        }
     }
 
     private static void DrawCenteredHint(FontAwesomeIcon icon, string title, string text)

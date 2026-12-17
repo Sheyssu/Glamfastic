@@ -39,7 +39,8 @@ Updates come through Dalamud like any other plugin.
 - Give entries **tags** (e.g. Casual, RP, Summer). Click a tag above the cards to only see those
 - The little crosshair next to the collection just grabs whatever is active on you right now
 - Double-click the picture or hit **Apply outfit**, done
-- `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress`. Works in macros too
+- `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress` or `/gf Outfit 1`. Works in macros too. An exact name always wins, otherwise the first entry whose name contains what you typed is used
+- Lots of Glamourer designs? In the Outfits tab hit **Import from Glamourer** (the file button) and add all of them at once. The Glamourer folder can become a tag
 - `/gf random` picks a random entry from Collections, `/gf random Casual` one with that tag, `/gf random outfit` one from the Outfits tab. Or right-click a card → **Put on a random one**
 - Right-click a card to quickly change its name, collection and outfit, or to apply, take a photo, upload a picture, duplicate or delete it
 - Deleting only works with **Ctrl + click**, so nothing disappears by accident
@@ -80,3 +81,7 @@ Title, heels and Moodles are in the collapsed **Extras** part of an entry and on
 You don't really need to, every push to `main` makes GitHub build the plugin and update `repo.json` on its own.
 
 If you want to anyway: install the .NET 10 SDK and run `dotnet build -c Release`. Dalamud has to be installed through XIVLauncher, or `DALAMUD_HOME` has to point to a Dalamud folder.
+
+## Support
+
+If you like Glamfastic, you can buy me a coffee on [Ko-fi](https://ko-fi.com/sheyssu). There's also a little Ko-fi button in the plugin.

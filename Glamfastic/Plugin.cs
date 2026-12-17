@@ -31,8 +31,8 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
 
-    /// <summary>Ko-fi page – fill in later. While empty, the button says "coming soon".</summary>
-    public const string KoFiUrl = "";
+    /// <summary>Ko-fi page.</summary>
+    public const string KoFiUrl = "https://ko-fi.com/sheyssu";
 
     private Dalamud.Game.Gui.Dtr.IDtrBarEntry? serverBarEntry;
     private string? serverBarText;
@@ -249,20 +249,22 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        var outfit = Config.Outfits.FirstOrDefault(o => string.Equals(o.Name, args, StringComparison.OrdinalIgnoreCase))
-                  ?? Config.Outfits.FirstOrDefault(o => o.Name.Contains(args, StringComparison.OrdinalIgnoreCase));
-        if (outfit != null)
+        // Exact name first (both tabs), only then "name contains", so "/gf Outfit 1" never hits "Outfit 10".
+        bool Exact(Outfit o) => string.Equals(o.Name.Trim(), args, StringComparison.OrdinalIgnoreCase);
+        bool Partial(Outfit o) => o.Name.Contains(args, StringComparison.OrdinalIgnoreCase);
+        foreach (var match in new Func<Outfit, bool>[] { Exact, Partial })
         {
-            PrintResult(Outfits.Apply(outfit));
-            return;
-        }
+            if (Config.Outfits.FirstOrDefault(match) is { } outfit)
+            {
+                PrintResult(Outfits.Apply(outfit));
+                return;
+            }
 
-        var designOutfit = Config.GlamourOutfits.FirstOrDefault(o => string.Equals(o.Name, args, StringComparison.OrdinalIgnoreCase))
-                        ?? Config.GlamourOutfits.FirstOrDefault(o => o.Name.Contains(args, StringComparison.OrdinalIgnoreCase));
-        if (designOutfit != null)
-        {
-            PrintResult(Outfits.ApplyDesignOnly(designOutfit));
-            return;
+            if (Config.GlamourOutfits.FirstOrDefault(match) is { } designOutfit)
+            {
+                PrintResult(Outfits.ApplyDesignOnly(designOutfit));
+                return;
+            }
         }
 
         ChatGui.PrintError($"[Glamfastic] Nothing called \"{args}\" found.");

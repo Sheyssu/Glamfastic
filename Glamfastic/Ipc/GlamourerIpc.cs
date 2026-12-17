@@ -19,6 +19,7 @@ public sealed class GlamourerIpc
     private readonly GetStateBase64 getStateBase64;
     private readonly GetDesignBase64 getDesignBase64;
     private readonly AddDesign addDesign;
+    private readonly GetDesignListExtended getDesignListExtended;
 
     private DateTime lastCheck = DateTime.MinValue;
     private bool available;
@@ -33,6 +34,7 @@ public sealed class GlamourerIpc
         getStateBase64 = new GetStateBase64(pi);
         getDesignBase64 = new GetDesignBase64(pi);
         addDesign = new AddDesign(pi);
+        getDesignListExtended = new GetDesignListExtended(pi);
     }
 
     public bool Available
@@ -67,6 +69,25 @@ public sealed class GlamourerIpc
             Plugin.Log.Debug(ex, "Glamourer: could not read designs.");
             return new Dictionary<Guid, string>();
         }
+    }
+
+    /// <summary>All designs with their folder path in Glamourer ("Folder/Sub/Name").</summary>
+    public List<(Guid Id, string Name, string Path)> GetDesignsWithPaths()
+    {
+        var result = new List<(Guid, string, string)>();
+        try
+        {
+            foreach (var (id, info) in getDesignListExtended.Invoke())
+                result.Add((id, info.DisplayName, info.FullPath));
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Glamourer: extended design list not available, using the plain one.");
+            foreach (var (id, name) in GetDesigns())
+                result.Add((id, name, name));
+        }
+
+        return result;
     }
 
     /// <summary>Your character's whole current Glamourer state, to put it back later.</summary>
