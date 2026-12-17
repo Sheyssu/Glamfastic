@@ -361,6 +361,7 @@ public sealed class OutfitService
     /// </summary>
     public ApplyResult ApplyWithCollection(Outfit collectionEntry, Outfit outfit)
     {
+        AutoDetectMods(outfit);
         var combined = collectionEntry.ShallowCopy();
         combined.Name = $"{collectionEntry.Name} · {outfit.Name}";
         combined.DesignId = outfit.DesignId;
@@ -368,6 +369,27 @@ public sealed class OutfitService
         combined.Mods = collectionEntry.Mods.Concat(outfit.Mods.Where(m => collectionEntry.Mods.All(c => c.Directory != m.Directory))).ToList();
         // The outfit only brings its clothes: race, face and body stay the ones of this collection.
         return Apply(combined, Plugin.Config.OutfitsClothesOnly);
+    }
+
+    /// <summary>
+    /// The first time an outfit is worn (or after its design changed), the clear mods are found and added
+    /// on their own: mods linked in the Glamourer design and the one mod that changes a piece of clothing.
+    /// </summary>
+    public void AutoDetectMods(Outfit outfit)
+    {
+        if (outfit.ModsDetected || outfit.DesignId == null || !plugin.Penumbra.Available || !plugin.Glamourer.Available)
+            return;
+        try
+        {
+            foreach (var c in plugin.ModDetector.Detect(outfit).Where(c => c.Preselect && c.Group != ModDetector.FromActive))
+                outfit.Mods.Add(plugin.ModDetector.ToLink(c));
+            outfit.ModsDetected = true;
+            Plugin.Config.Save();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Could not find mods automatically.");
+        }
     }
 
     /// <summary>"Outfits" tab: only puts the Glamourer design on, nothing else gets touched.</summary>
@@ -380,6 +402,7 @@ public sealed class OutfitService
         if (!plugin.Glamourer.Available)
             return new ApplyResult(false, "Glamourer is not loaded.");
 
+        AutoDetectMods(outfit);
         var snapshot = TakeSnapshot(full: false, null);
         var modDone = new List<string>();
         var modErrors = new List<string>();

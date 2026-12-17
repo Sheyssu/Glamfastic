@@ -1137,6 +1137,7 @@ public sealed class MainWindow : Window
             (id, n) =>
             {
                 outfit.DesignId = id;
+                outfit.ModsDetected = false;
                 outfit.DesignName = n;
             });
 
@@ -1555,6 +1556,7 @@ public sealed class MainWindow : Window
             (id, n) =>
             {
                 outfit.DesignId = id;
+                outfit.ModsDetected = false;
                 outfit.DesignName = n;
             });
 

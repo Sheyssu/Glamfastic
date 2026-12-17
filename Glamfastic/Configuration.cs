@@ -49,6 +49,8 @@ public sealed class Outfit
 
     /// <summary>Single Penumbra mods that get switched on (in whatever collection is active) when this is applied.</summary>
     public List<ModLink> Mods { get; set; } = new();
+    /// <summary>The mods were found automatically once for the current design.</summary>
+    public bool ModsDetected { get; set; }
 
     /// <summary>Outfits tab: the Collections entry this outfit belongs to (shown under that collection).</summary>
     public Guid? ParentId { get; set; }
