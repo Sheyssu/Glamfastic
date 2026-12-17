@@ -1363,8 +1363,6 @@ public sealed class MainWindow : Window
             list.Add(FontAwesomeIcon.User);
         if (outfit.Title.Length > 0)
             list.Add(FontAwesomeIcon.Crown);
-        if (outfit.HeelsData != null)
-            list.Add(FontAwesomeIcon.ShoePrints);
         if (outfit.Mods.Count > 0)
             list.Add(FontAwesomeIcon.PuzzlePiece);
         if (Plugin.Config.Outfits.Contains(outfit) && Plugin.Config.GlamourOutfits.Any(o => o.ParentId == outfit.Id))
@@ -1882,12 +1880,12 @@ public sealed class MainWindow : Window
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Turn Customize+ off on your character right now");
 
-            var hasExtras = plugin.Honorific.Available || plugin.Heels.Available || plugin.Moodles.Available
-                            || outfit.Title.Length > 0 || outfit.HeelsData != null || outfit.MoodleId != null;
+            var hasExtras = plugin.Honorific.Available || plugin.Moodles.Available
+                            || outfit.Title.Length > 0 || outfit.MoodleId != null;
             if (hasExtras)
             {
                 ImGui.Spacing();
-                var used = (outfit.Title.Length > 0 ? 1 : 0) + (outfit.HeelsData != null ? 1 : 0) + (outfit.MoodleId != null ? 1 : 0);
+                var used = (outfit.Title.Length > 0 ? 1 : 0) + (outfit.MoodleId != null ? 1 : 0);
                 if (ImGui.CollapsingHeader(used > 0 ? $"Extras ({used})###extras" : "Extras###extras"))
                     DrawExtras(outfit, labelWidth);
             }
@@ -1996,67 +1994,6 @@ public sealed class MainWindow : Window
 
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Use the title you're wearing right now");
-        }
-
-        if (plugin.Heels.Available || outfit.HeelsData != null)
-        {
-            // Simple Heels
-            FieldLabel(FontAwesomeIcon.ShoePrints, "Heels", labelWidth);
-            if (outfit.HeelsData == null)
-            {
-                if (ImGui.Button("Save current heels##heels", new Vector2(-1, 0)))
-                {
-                    var data = plugin.Heels.Available ? plugin.Heels.GetCurrent() : null;
-                    if (data == null)
-                    {
-                        SetStatus("Couldn't read your current Simple Heels setup.", true);
-                    }
-                    else
-                    {
-                        outfit.HeelsData = data;
-                        outfit.HeelsLabel = $"saved {DateTime.Now:g}";
-                        cfg.Save();
-                    }
-                }
-
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(plugin.Heels.Available
-                        ? "Saves how Simple Heels is set up on your character right now"
-                        : "Simple Heels is not loaded.");
-            }
-            else
-            {
-                ImGui.SetNextItemWidth(-iconButton * 2);
-                ImGui.TextColored(Theme.Muted, outfit.HeelsLabel.Length > 0 ? $"Heels {outfit.HeelsLabel}" : "Heels saved");
-                ImGui.SameLine(ImGui.GetContentRegionMax().X - iconButton * 2 + ImGui.GetStyle().ItemSpacing.X);
-                if (ImGuiComponents.IconButton("##heelsupdate", FontAwesomeIcon.SyncAlt))
-                {
-                    var data = plugin.Heels.Available ? plugin.Heels.GetCurrent() : null;
-                    if (data != null)
-                    {
-                        outfit.HeelsData = data;
-                        outfit.HeelsLabel = $"saved {DateTime.Now:g}";
-                        cfg.Save();
-                    }
-                    else
-                    {
-                        SetStatus("Couldn't read your current Simple Heels setup.", true);
-                    }
-                }
-
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Save your current heels setup again");
-                ImGui.SameLine();
-                if (ImGuiComponents.IconButton("##heelsclear", FontAwesomeIcon.Times))
-                {
-                    outfit.HeelsData = null;
-                    outfit.HeelsLabel = string.Empty;
-                    cfg.Save();
-                }
-
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Don't change heels for this outfit");
-            }
         }
 
         if (plugin.Moodles.Available || outfit.MoodleId != null)
@@ -2787,7 +2724,6 @@ public sealed class MainWindow : Window
             ImGui.TextWrapped("Customize+: the entry's profile gets turned on and every other profile on your character gets turned off. "
                               + "Pick \"Turn Customize+ off\" to have an entry switch it off, or use the power button to do it right away.");
             ImGui.TextWrapped("Extras: the title shows on your character (entries without one put your normal title back). "
-                              + "Heels: \"Save current heels\" while Simple Heels is set up the way you want. "
                               + "Moodles: the entry's moodles get added, the ones from your other entries get removed.");
             ImGui.Unindent();
         }

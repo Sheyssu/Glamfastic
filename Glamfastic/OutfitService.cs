@@ -248,25 +248,9 @@ public sealed class OutfitService
             titleSetByUs = false;
         }
 
-        // Simple Heels
-        if (outfit.HeelsData != null)
-        {
-            if (!plugin.Heels.Available)
-            {
-                errors.Add("Simple Heels is not loaded.");
-            }
-            else if (plugin.Heels.Apply(outfit.HeelsData) is { } error)
-            {
-                errors.Add(error);
-            }
-            else
-            {
-                heelsSetByUs = true;
-                appliedHeels = outfit.HeelsData;
-                done.Add("heels");
-            }
-        }
-        else if (heelsSetByUs && plugin.Heels.Available)
+        // Simple Heels: Glamfastic doesn't set heels anymore. Simple Heels already picks the right heels for your
+        // shoes on its own, and setting them from another plugin locks Simple Heels' own settings for your character.
+        if (heelsSetByUs && plugin.Heels.Available)
         {
             plugin.Heels.Clear();
             heelsSetByUs = false;
@@ -563,13 +547,7 @@ public sealed class OutfitService
 
             if (snap.HeelsCaptured && plugin.Heels.Available)
             {
-                if (snap.Heels != null)
-                {
-                    plugin.Heels.Apply(snap.Heels);
-                    heelsSetByUs = true;
-                    appliedHeels = snap.Heels;
-                }
-                else if (heelsSetByUs)
+                if (heelsSetByUs)
                 {
                     plugin.Heels.Clear();
                     heelsSetByUs = false;

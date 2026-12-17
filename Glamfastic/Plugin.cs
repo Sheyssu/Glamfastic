@@ -103,6 +103,19 @@ public sealed class Plugin : IDalamudPlugin
             Config.Save();
         }
 
+        if (Config.Version < 7)
+        {
+            // v7: Glamfastic no longer sets Simple Heels (that locked Simple Heels' own settings).
+            // Forget saved heels and give control back to Simple Heels once you're logged in.
+            foreach (var o in Config.Outfits.Concat(Config.GlamourOutfits))
+            {
+                o.HeelsData = null;
+                o.HeelsLabel = string.Empty;
+            }
+
+            releaseHeels = true;
+        }
+
         if (Config.Version < 6)
         {
             // v6: mod options saved by 1.0.18-1.0.22 could come from a collection where the mod was off.
@@ -110,6 +123,12 @@ public sealed class Plugin : IDalamudPlugin
             foreach (var mod in Config.Outfits.Concat(Config.GlamourOutfits).SelectMany(o => o.Mods))
                 mod.Settings.Clear();
             Config.Version = 6;
+            Config.Save();
+        }
+
+        if (Config.Version < 7)
+        {
+            Config.Version = 7;
             Config.Save();
         }
 
@@ -188,8 +207,16 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     /// <summary>Optional entry in the server info bar showing what you're wearing. Click opens the window.</summary>
+    private bool releaseHeels;
+
     private void UpdateServerBar(IFramework framework)
     {
+        if (releaseHeels && ObjectTable.LocalPlayer != null && Heels.Available)
+        {
+            releaseHeels = false;
+            Heels.Clear();
+        }
+
         if (!Config.ShowInServerBar)
         {
             if (serverBarEntry != null)

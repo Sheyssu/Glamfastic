@@ -9,14 +9,14 @@ There are two tabs:
 - which **Penumbra collection** should be on
 - which **Glamourer design** goes with it
 - which **Customize+ profile** goes with it (optional)
-- a **Honorific title**, your **Simple Heels** setup and **Moodles** (all optional)
+- a **Honorific title** and **Moodles** (both optional)
 - a **photo**, so you can see right away which outfit it is
 
 **Outfits** – just your Glamourer designs, each with a photo, when you only want to change clothes.
 
 One click and it's on your character. Doesn't matter which character you're logged in with.
 
-You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https://github.com/Ottermandias/Glamourer). Customize+, Honorific, Simple Heels and Moodles are optional, use whatever you have.
+You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https://github.com/Ottermandias/Glamourer). Customize+, Honorific and Moodles are optional, use whatever you have. Simple Heels works on its own next to Glamfastic, Glamfastic doesn't touch it.
 
 ## Install
 
@@ -35,7 +35,7 @@ Updates come through Dalamud like any other plugin.
 
 - `/gf` (or `/glamfastic`) opens the window
 - Click **New collection** (or **New outfit** in the Outfits tab), give it a name and pick what should go with it
-- Or just hit the **Save my look** button (the little person with the plus): it makes a new entry from what you're wearing right now (collection, Glamourer look as a new design, Customize+, title and heels)
+- Or just hit the **Save my look** button (the little person with the plus): it makes a new entry from what you're wearing right now (collection, Glamourer look as a new design, Customize+ and title)
 - Give entries **tags** (e.g. Casual, RP, Summer). Click a tag above the cards to only see those
 - The little crosshair next to the collection just grabs whatever is active on you right now
 - Double-click the picture or hit **Apply outfit**, done
@@ -74,7 +74,7 @@ Every entry has a **Mods** part (under the design). Mods you put there get switc
 - **Find mods** shows what was found, the ones that are on right now are ticked. In the Collections tab it lists every mod that's on in that entry's collection. The cog next to each mod lets you set its options right there
 - **Add a mod …** lets you pick any mod by hand
 - The cog next to a mod lets you pick its options. If you never picked any, Glamfastic uses the options you have set for that mod in Penumbra (in a collection where the mod is on)
-- **Save my look** in the Outfits tab remembers the matching mods right away. It doesn't save heels anymore, use **Save current heels** for that
+- **Save my look** in the Outfits tab remembers the matching mods right away.
 - If mods in your collection change the same things as the outfit's mods (same item, same body part …), you get a note with a **Turn them off** button. They're only off while you wear the outfit, and **Back** brings them back. In the settings you can choose to always switch them off, only warn, or do nothing
 - A mod that isn't installed anymore gets the red warning sign. Renaming a mod is fine
 
@@ -92,7 +92,7 @@ When you apply an outfit, the collection also gets selected in Penumbra's own wi
 
 If an entry has a Customize+ profile, that profile gets turned on and every other profile on your character gets turned off, so switching really switches. Pick **Turn Customize+ off** if an entry should switch Customize+ off, or hit the power button next to it to do that right away. If the profile isn't set up for your character yet, your character gets added to it.
 
-Title, heels and Moodles are in the collapsed **Extras** part of an entry and only show up if you have those plugins. Same idea for them: the title (pick one of the titles you set up in Honorific) shows on your character (outfits without one bring your normal title back), heels use the setup you saved with **Save current heels**, and the outfit's Moodles get added while the ones from your other outfits get removed.
+Title and Moodles are in the collapsed **Extras** part of an entry and only show up if you have those plugins. The title (pick one of the titles you set up in Honorific) shows on your character (outfits without one bring your normal title back), and the outfit's Moodles get added while the ones from your other outfits get removed.
 
 ## Building it yourself
 
