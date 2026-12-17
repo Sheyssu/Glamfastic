@@ -1561,7 +1561,10 @@ public sealed class MainWindow : Window
         if (outfitsTab)
             DrawParentPicker(outfit, labelWidth);
 
-        DrawModsSection(outfit);
+        // Single mods only make sense for outfits; collections already switch everything.
+        // Old collection entries that still have mods keep the section, so they can be removed.
+        if (outfitsTab || outfit.Mods.Count > 0)
+            DrawModsSection(outfit);
         if (!outfitsTab)
             DrawLinkedOutfits(outfit);
 
