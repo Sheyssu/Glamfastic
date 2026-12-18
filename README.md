@@ -77,7 +77,6 @@ Every entry has a **Mods** part (under the design). Mods you put there get switc
 - **Find mods** shows what was found, the ones that are on right now are ticked. In the Collections tab it lists every mod that's on in that entry's collection. The cog next to each mod lets you set its options right there
 - **Add a mod …** lets you pick any mod by hand
 - The cog next to a mod lets you pick its options. If you never picked any, Glamfastic uses the options you have set for that mod in Penumbra (in a collection where the mod is on)
-- **Save my look** in the Outfits tab remembers the matching mods right away.
 - If mods in your collection change the same things as the outfit's mods (same item, same body part …), you get a note with a **Turn them off** button. They're only off while you wear the outfit, and **Back** brings them back. In the settings you can choose to always switch them off, only warn, or do nothing
 - A mod that isn't installed anymore gets the red warning sign. Renaming a mod is fine
 
