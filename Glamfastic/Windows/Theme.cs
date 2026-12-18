@@ -128,26 +128,31 @@ public static class Theme
     }
 
     /// <summary>Draws an image so it fills the whole area (cropping the edges if needed).</summary>
-    public static void ImageCover(ImDrawListPtr draw, ImTextureID texture, Vector2 imageSize, Vector2 min, Vector2 max, float rounding, ImDrawFlags flags = ImDrawFlags.RoundCornersAll)
+    public static void ImageCover(ImDrawListPtr draw, ImTextureID texture, Vector2 imageSize, Vector2 min, Vector2 max, float rounding, ImDrawFlags flags = ImDrawFlags.RoundCornersAll, PhotoView? view = null)
     {
-        var area = max - min;
-        var imageAspect = imageSize.X / imageSize.Y;
-        var areaAspect = area.X / area.Y;
-        Vector2 uv0 = Vector2.Zero, uv1 = Vector2.One;
-        if (imageAspect > areaAspect)
+        var (uv0, uv1) = CoverUv(imageSize, max - min, view);
+        draw.AddImageRounded(texture, min, max, uv0, uv1, 0xFFFFFFFF, rounding, flags);
+    }
+
+    /// <summary>The part of the picture that fills the area, with zoom and position applied.</summary>
+    public static (Vector2 Uv0, Vector2 Uv1) CoverUv(Vector2 imageSize, Vector2 area, PhotoView? view)
+    {
+        var visible = Vector2.One;
+        if (imageSize.X > 0 && imageSize.Y > 0 && area.X > 0 && area.Y > 0)
         {
-            var visible = areaAspect / imageAspect;
-            uv0.X = (1 - visible) / 2f;
-            uv1.X = 1 - uv0.X;
-        }
-        else
-        {
-            var visible = imageAspect / areaAspect;
-            uv0.Y = (1 - visible) / 2f;
-            uv1.Y = 1 - uv0.Y;
+            var imageAspect = imageSize.X / imageSize.Y;
+            var areaAspect = area.X / area.Y;
+            if (imageAspect > areaAspect)
+                visible.X = areaAspect / imageAspect;
+            else
+                visible.Y = imageAspect / areaAspect;
         }
 
-        draw.AddImageRounded(texture, min, max, uv0, uv1, 0xFFFFFFFF, rounding, flags);
+        visible /= Math.Max(1f, view?.Zoom ?? 1f);
+        var center = new Vector2(
+            Math.Clamp(view?.X ?? 0.5f, visible.X / 2f, 1 - visible.X / 2f),
+            Math.Clamp(view?.Y ?? 0.5f, visible.Y / 2f, 1 - visible.Y / 2f));
+        return (center - visible / 2f, center + visible / 2f);
     }
 
     /// <summary>Section title with an icon.</summary>

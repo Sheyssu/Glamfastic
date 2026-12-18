@@ -145,6 +145,7 @@ public sealed class BackupService
         {
             o.Tags ??= new();
             o.ExtraImages ??= new();
+            o.PhotoViews ??= new();
             o.ImageFile = string.IsNullOrEmpty(o.ImageFile) ? null : Path.GetFileName(o.ImageFile);
             o.ExtraImages = o.ExtraImages.Where(f => !string.IsNullOrEmpty(f)).Select(Path.GetFileName).OfType<string>().ToList();
         }

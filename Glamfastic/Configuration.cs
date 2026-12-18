@@ -59,6 +59,20 @@ public sealed class Outfit
 
     /// <summary>More pictures besides the main one (file names inside the photo folder).</summary>
     public List<string> ExtraImages { get; set; } = new();
+
+    /// <summary>Zoom and position per picture (file name), so the card shows the part you picked.</summary>
+    public Dictionary<string, PhotoView> PhotoViews { get; set; } = new();
+}
+
+/// <summary>Which part of a picture is shown: zoom (1 = whole picture) and the center (0..1).</summary>
+[Serializable]
+public sealed class PhotoView
+{
+    public float Zoom { get; set; } = 1f;
+    public float X { get; set; } = 0.5f;
+    public float Y { get; set; } = 0.5f;
+
+    public bool IsDefault => Zoom <= 1.001f && Math.Abs(X - 0.5f) < 0.001f && Math.Abs(Y - 0.5f) < 0.001f;
 }
 
 /// <summary>A Penumbra mod with the options it should use.</summary>

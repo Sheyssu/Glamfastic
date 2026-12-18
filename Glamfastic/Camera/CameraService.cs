@@ -325,6 +325,7 @@ public sealed class CameraService : IDisposable
     public static void RemoveImage(Outfit outfit, string fileName)
     {
         DeleteImageFile(fileName);
+        outfit.PhotoViews.Remove(fileName);
         if (outfit.ImageFile == fileName)
         {
             outfit.ImageFile = outfit.ExtraImages.Count > 0 ? outfit.ExtraImages[0] : null;
@@ -346,6 +347,7 @@ public sealed class CameraService : IDisposable
             DeleteImageFile(file);
         outfit.ImageFile = null;
         outfit.ExtraImages.Clear();
+        outfit.PhotoViews.Clear();
     }
 
     /// <summary>

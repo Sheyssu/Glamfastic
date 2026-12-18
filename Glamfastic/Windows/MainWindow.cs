@@ -81,6 +81,13 @@ public sealed class MainWindow : Window
 
     public override void OnClose() => photoIndex.Clear();
 
+    // Zooming the big picture: stops the details panel from scrolling while the mouse is over it.
+    private bool blockDetailsScroll;
+    private bool photoDragged;
+
+    private static PhotoView? ViewFor(Outfit outfit, string? file)
+        => file != null && outfit.PhotoViews.TryGetValue(file, out var view) ? view : null;
+
     /// <summary>The picture a card is showing (main picture unless you flipped through them).</summary>
     private string? CurrentImageFile(Outfit outfit, out int index, out int count)
     {
@@ -1080,7 +1087,9 @@ public sealed class MainWindow : Window
         ImGui.EndChild();
         ImGui.SameLine();
 
-        if (ImGui.BeginChild("##details", new Vector2(0, 0), false, ImGuiWindowFlags.AlwaysUseWindowPadding))
+        var detailsFlags = ImGuiWindowFlags.AlwaysUseWindowPadding | (blockDetailsScroll ? ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None);
+        blockDetailsScroll = false;
+        if (ImGui.BeginChild("##details", new Vector2(0, 0), false, detailsFlags))
         {
             var chosen = CurrentList.Where(o => Multi.Contains(o.Id)).ToList();
             var selected = CurrentList.FirstOrDefault(o => o.Id == selectedId);
@@ -1554,7 +1563,7 @@ public sealed class MainWindow : Window
 
         var clicked = ImGui.InvisibleButton($"##card_{outfit.Id}", size);
         var hovered = ImGui.IsItemHovered();
-        CurrentImageFile(outfit, out var photoIdx, out var photoCount);
+        var cardFile = CurrentImageFile(outfit, out var photoIdx, out var photoCount);
         var arrow = DrawPhotoArrowsHitTest(min, pictureMax, photoCount, hovered && draggingId == null);
 
         // Star (favorite) sits at the left of the name bar.
@@ -1596,7 +1605,7 @@ public sealed class MainWindow : Window
         // Card background + picture (the whole photo, sized to fit exactly)
         draw.AddRectFilled(min, max, Theme.U32(new Vector4(1f, 1f, 1f, 0.05f)), rounding);
         if (wrap != null)
-            Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, pictureMax, rounding, ImDrawFlags.RoundCornersTop);
+            Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, pictureMax, rounding, ImDrawFlags.RoundCornersTop, ViewFor(outfit, cardFile));
         else
             Theme.DrawIcon(draw, FontAwesomeIcon.Camera, min + new Vector2(baseSize.X / 2f, pictureHeight / 2f), Theme.U32(Theme.Muted with { W = 0.5f }), big: true);
 
@@ -1771,7 +1780,7 @@ public sealed class MainWindow : Window
         var currentFile = CurrentImageFile(outfit, out var photoIdx, out var photoCount);
         if (wrap != null)
         {
-            Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, max, 8f);
+            Theme.ImageCover(draw, wrap.Handle, new Vector2(wrap.Width, wrap.Height), min, max, 8f, ImDrawFlags.RoundCornersAll, ViewFor(outfit, currentFile));
         }
         else
         {
@@ -1783,18 +1792,34 @@ public sealed class MainWindow : Window
         }
 
         ImGui.SetCursorScreenPos(min);
-        if (ImGui.InvisibleButton("##preview", previewSize))
+        var previewClicked = ImGui.InvisibleButton("##preview", previewSize);
+        var previewHovered = ImGui.IsItemHovered();
+        var canZoom = wrap != null && currentFile != null;
+        if (canZoom)
+            ZoomPreview(outfit, currentFile!, new Vector2(wrap!.Width, wrap.Height), previewSize, previewHovered);
+        if (previewClicked)
         {
-            var step = DrawPhotoArrowsHitTest(min, max, photoCount, true);
-            if (step != 0)
-                FlipPhoto(outfit, step);
+            if (!photoDragged)
+            {
+                var step = DrawPhotoArrowsHitTest(min, max, photoCount, true);
+                if (step != 0)
+                    FlipPhoto(outfit, step);
+            }
+            else
+            {
+                Plugin.Config.Save();
+            }
         }
 
-        var previewHovered = ImGui.IsItemHovered();
+        if (!ImGui.IsItemActive())
+            photoDragged = false;
+
         var overArrow = DrawPhotoArrowsHitTest(min, max, photoCount, previewHovered);
         DrawPhotoArrows(draw, min, max, photoIdx, photoCount, previewHovered);
         if (overArrow != 0)
             ImGui.SetTooltip(overArrow < 0 ? "Previous picture" : "Next picture");
+        else if (previewHovered && !photoDragged && canZoom)
+            ImGui.SetTooltip("Scroll to zoom in, drag to move. The card shows this part." + (photoCount > 1 ? (photoIdx == 0 ? "\nThis is the main picture." : "\nUse the star button below to make this the main picture.") : string.Empty));
         else if (previewHovered && photoCount > 1)
             ImGui.SetTooltip(photoIdx == 0 ? "This is the main picture" : "Use the star button below to make this the main picture");
         ImGui.SetCursorScreenPos(start + new Vector2(0, previewSize.Y + ImGui.GetStyle().ItemSpacing.Y));
@@ -1810,6 +1835,19 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip("Use a picture from your PC (PNG or JPG)");
         if (ImagePath(outfit) is { } imagePath)
         {
+            if (ViewFor(outfit, currentFile) is { IsDefault: false })
+            {
+                ImGui.SameLine();
+                if (ImGuiComponents.IconButton("##resetview", FontAwesomeIcon.SearchMinus))
+                {
+                    outfit.PhotoViews.Remove(currentFile!);
+                    Plugin.Config.Save();
+                }
+
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Show the whole picture again (no zoom)");
+            }
+
             ImGui.SameLine();
             if (ImGuiComponents.IconButton("##openphoto", FontAwesomeIcon.FolderOpen))
                 OpenInExplorer(imagePath);
@@ -2641,6 +2679,55 @@ public sealed class MainWindow : Window
         }
 
         ImGui.EndCombo();
+    }
+
+    /// <summary>Mouse wheel zooms the big picture, dragging moves it. Saved per picture.</summary>
+    private void ZoomPreview(Outfit outfit, string file, Vector2 imageSize, Vector2 area, bool hovered)
+    {
+        var io = ImGui.GetIO();
+        if (hovered)
+            blockDetailsScroll = true;
+
+        var changed = false;
+        if (hovered && io.MouseWheel != 0)
+        {
+            var view = GetView(outfit, file);
+            view.Zoom = Math.Clamp(view.Zoom * (io.MouseWheel > 0 ? 1.15f : 1f / 1.15f), 1f, 6f);
+            changed = true;
+        }
+
+        if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 3f) && io.MouseDelta != Vector2.Zero)
+        {
+            var view = GetView(outfit, file);
+            var (uv0, uv1) = Theme.CoverUv(imageSize, area, view);
+            var visible = uv1 - uv0;
+            view.X -= io.MouseDelta.X / area.X * visible.X;
+            view.Y -= io.MouseDelta.Y / area.Y * visible.Y;
+            photoDragged = true;
+            changed = true;
+        }
+
+        if (ImGui.IsItemActive() && photoDragged)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
+
+        if (!changed || !outfit.PhotoViews.TryGetValue(file, out var current))
+            return;
+
+        // Keep the stored center inside the picture.
+        var (a, b) = Theme.CoverUv(imageSize, area, current);
+        current.X = (a.X + b.X) / 2f;
+        current.Y = (a.Y + b.Y) / 2f;
+        if (current.IsDefault)
+            outfit.PhotoViews.Remove(file);
+        if (io.MouseWheel != 0)
+            Plugin.Config.Save();
+    }
+
+    private static PhotoView GetView(Outfit outfit, string file)
+    {
+        if (!outfit.PhotoViews.TryGetValue(file, out var view))
+            outfit.PhotoViews[file] = view = new PhotoView();
+        return view;
     }
 
     private void Duplicate(Outfit outfit)
