@@ -1808,12 +1808,6 @@ public sealed class MainWindow : Window
             OpenUpload(outfit);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Use a picture from your PC (PNG or JPG)");
-        if (outfitsTab)
-        {
-            ImGui.SameLine();
-            DrawEntryButtons(outfit);
-        }
-
         if (ImagePath(outfit) is { } imagePath)
         {
             ImGui.SameLine();
@@ -1849,8 +1843,7 @@ public sealed class MainWindow : Window
                 ImGui.SetTooltip("Remove this picture (hold Ctrl and click)");
         }
 
-        if (!outfitsTab)
-            DrawEntryButtons(outfit);
+        DrawEntryButtons(outfit);
 
         ImGui.Spacing();
 
