@@ -52,8 +52,8 @@ jobs:
           jq --arg v "$VERSION" --argjson t "$(date +%s)" \
             '.[0].AssemblyVersion = $v | .[0].LastUpdate = $t' repo.json > repo.tmp
           mv repo.tmp repo.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "Sheyssu"
+          git config user.email "369356288+Sheyssu@users.noreply.github.com"
           git add repo.json
-          git commit -m "Update repo.json to version $VERSION [skip ci]"
+          git commit -m "Update v$VERSION"
           git push
