@@ -174,8 +174,12 @@ public sealed class PenumbraModsIpc
 
     /// <summary>Directories of all mods that are switched on in the current collection.</summary>
     public HashSet<string> GetEnabledMods(Guid? inCollection = null)
+        => GetEnabledPriorities(inCollection).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Mods that are on in a collection, with their priority there.</summary>
+    public Dictionary<string, int> GetEnabledPriorities(Guid? inCollection = null)
     {
-        var result = new HashSet<string>();
+        var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         if ((inCollection ?? CurrentCollection()) is not { } collection)
             return result;
         try
@@ -186,7 +190,7 @@ public sealed class PenumbraModsIpc
                 foreach (var (dir, setting) in all)
                 {
                     if (setting.Item1)
-                        result.Add(dir);
+                        result[dir] = setting.Item2;
                 }
             }
         }
@@ -216,19 +220,22 @@ public sealed class PenumbraModsIpc
         }
 
         touchedCollections.Add(collection);
-        foreach (var mod in mods)
+        for (var i = 0; i < mods.Count; i++)
         {
+            var mod = mods[i];
+            // Higher in the outfit's list = higher priority, so the top one wins if two change the same thing.
+            var priority = Priority + (mods.Count - i);
             try
             {
                 // No options saved yet: use the ones from a collection where you use this mod.
                 var chosen = mod.Settings.Count > 0 ? mod.Settings : FindSettings(mod.Directory, collection);
                 var settings = Clean(mod.Directory, chosen);
-                var ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, Priority, settings, Source, Key);
+                var ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, priority, settings, Source, Key);
                 if (ec is PenumbraApiEc.OptionGroupMissing or PenumbraApiEc.OptionMissing)
                 {
                     // The mod's options changed since they were saved: fall back to your current ones.
                     settings = Clean(mod.Directory, FindSettings(mod.Directory, collection));
-                    ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, Priority, settings, Source, Key);
+                    ec = setTemporaryModSettings.Invoke(collection, mod.Directory, false, true, priority, settings, Source, Key);
                 }
                 if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
                 {

@@ -70,6 +70,25 @@ public sealed class OutfitService
 
     public void DismissConflicts() => Conflicts = new();
 
+    /// <summary>Glamfastic has mods switched on for the current outfit.</summary>
+    public bool ModsActive => appliedMods.Count > 0 || turnedOff.Count > 0;
+
+    /// <summary>
+    /// Switches the outfit's mods off again (and the collection mods that were switched off come back).
+    /// Your collection is exactly as before, and you can change those mods in Penumbra again.
+    /// </summary>
+    public void TurnModsOff()
+    {
+        if (!plugin.Penumbra.Available)
+            return;
+        plugin.PenumbraMods.ClearAll();
+        appliedMods = new();
+        turnedOff = new();
+        Conflicts = new();
+        if (!Plugin.ClientState.IsGPosing)
+            plugin.Penumbra.RedrawPlayer();
+    }
+
     /// <summary>
     /// Switches the outfit's mods on in whatever collection is active (and the previous outfit's off).
     /// Returns true if something changed, so the character needs a redraw.

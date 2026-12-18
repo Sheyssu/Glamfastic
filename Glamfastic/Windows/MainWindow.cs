@@ -662,6 +662,19 @@ public sealed class MainWindow : Window
             DrawGlamourerImportPopup();
         }
 
+        if (plugin.Outfits.ModsActive)
+        {
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButton("##modsoff", FontAwesomeIcon.PuzzlePiece))
+            {
+                plugin.Outfits.TurnModsOff();
+                SetStatus("The outfit's mods are off again. Your collection is back to normal.", false);
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Switch the outfit's mods off again\n(happens on its own when you put on something else from Glamfastic or press Back)");
+        }
+
         ImGui.SameLine();
         var canUndo = plugin.Outfits.CanUndo;
         if (!canUndo)
@@ -1745,6 +1758,11 @@ public sealed class MainWindow : Window
             OpenUpload(outfit);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Use a picture from your PC (PNG or JPG)");
+        if (outfitsTab)
+        {
+            ImGui.SameLine();
+            DrawEntryButtons(outfit);
+        }
 
         if (ImagePath(outfit) is { } imagePath)
         {
@@ -1780,6 +1798,9 @@ public sealed class MainWindow : Window
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Remove this picture (hold Ctrl and click)");
         }
+
+        if (!outfitsTab)
+            DrawEntryButtons(outfit);
 
         ImGui.Spacing();
 
@@ -1902,7 +1923,11 @@ public sealed class MainWindow : Window
         if (Theme.AccentButton(outfitsTab ? "Apply outfit" : "Apply", new Vector2(-1, Theme.Scale(40))))
             ApplyOutfit(outfit);
 
-        ImGui.Spacing();
+    }
+
+    /// <summary>Duplicate and Delete, at the top of the details next to the photo buttons.</summary>
+    private void DrawEntryButtons(Outfit outfit)
+    {
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Copy, "Duplicate"))
             Duplicate(outfit);
         ImGui.SameLine();
@@ -1911,13 +1936,15 @@ public sealed class MainWindow : Window
         {
             CameraService.RemoveAllImages(outfit);
             CurrentList.Remove(outfit);
-            cfg.Save();
+            foreach (var child in Plugin.Config.GlamourOutfits.Where(c => c.ParentId == outfit.Id))
+                child.ParentId = null;
+            Plugin.Config.Save();
             selectedId = null;
         }
 
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Hold Ctrl and click to delete this outfit");
+            ImGui.SetTooltip(outfitsTab ? "Hold Ctrl and click to delete this outfit" : "Hold Ctrl and click to delete this entry");
     }
 
     private void DrawExtras(Outfit outfit, float labelWidth)
@@ -2178,7 +2205,11 @@ public sealed class MainWindow : Window
         ImGui.PopTextWrapPos();
 
         ModLink? remove = null;
-        var buttonsWidth = IconButtonWidth(FontAwesomeIcon.Cog) + IconButtonWidth(FontAwesomeIcon.Times) + ImGui.GetStyle().ItemSpacing.X;
+        int moveFrom = -1, moveTo = -1;
+        var buttonsWidth = IconButtonWidth(FontAwesomeIcon.ArrowUp) + IconButtonWidth(FontAwesomeIcon.ArrowDown)
+                           + IconButtonWidth(FontAwesomeIcon.Cog) + IconButtonWidth(FontAwesomeIcon.Times) + ImGui.GetStyle().ItemSpacing.X * 3;
+        if (outfit.Mods.Count > 1)
+            ImGui.TextColored(Theme.Muted, "If two mods change the same thing (e.g. one per body), the upper one wins.");
         for (var i = 0; i < outfit.Mods.Count; i++)
         {
             var mod = outfit.Mods[i];
@@ -2201,6 +2232,30 @@ public sealed class MainWindow : Window
             }
 
             ImGui.SameLine(ImGui.GetContentRegionMax().X - buttonsWidth);
+            using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(i == 0))
+            {
+                if (ImGuiComponents.IconButton("##up", FontAwesomeIcon.ArrowUp))
+                {
+                    moveFrom = i;
+                    moveTo = i - 1;
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Higher priority");
+            ImGui.SameLine();
+            using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(i == outfit.Mods.Count - 1))
+            {
+                if (ImGuiComponents.IconButton("##down", FontAwesomeIcon.ArrowDown))
+                {
+                    moveFrom = i;
+                    moveTo = i + 1;
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Lower priority");
+            ImGui.SameLine();
             if (ImGuiComponents.IconButton("##opts", FontAwesomeIcon.Cog))
             {
                 modGroups = plugin.PenumbraMods.GetOptionGroups(mod.Directory);
@@ -2221,6 +2276,11 @@ public sealed class MainWindow : Window
         if (remove != null)
         {
             outfit.Mods.Remove(remove);
+            cfg.Save();
+        }
+        else if (moveFrom >= 0)
+        {
+            (outfit.Mods[moveFrom], outfit.Mods[moveTo]) = (outfit.Mods[moveTo], outfit.Mods[moveFrom]);
             cfg.Save();
         }
 

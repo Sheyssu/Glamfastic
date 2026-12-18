@@ -45,7 +45,8 @@ public sealed class ModDetector
             return result;
 
         var mods = plugin.PenumbraMods.GetMods();
-        var enabled = plugin.PenumbraMods.GetEnabledMods();
+        var priorities = plugin.PenumbraMods.GetEnabledPriorities();
+        var enabled = priorities.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var already = outfit.Mods.Select(m => m.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // Collections: everything that is on in that collection, all ticked, with its options there.
@@ -121,13 +122,17 @@ public sealed class ModDetector
                 if (!seen.Add(dir))
                     continue;
                 // Ticked: the mods that are on for this outfit right now (or linked in the Glamourer design).
-                var preselect = enabled.Contains(dir) || linked.ContainsKey(dir);
+                // Several mods for the same piece (e.g. one per body like Rue and Lava): tick only one.
+                // The one linked in the Glamourer design, otherwise the one that's on with the highest priority.
+                string? pick = linkedOnes.Count > 0 ? linkedOnes[0]
+                    : enabledOnes.OrderByDescending(d => priorities.GetValueOrDefault(d)).FirstOrDefault();
+                var preselect = distinct.Count == 1 ? enabled.Contains(dir) || linked.ContainsKey(dir) : dir == pick;
                 result.Add(new ModCandidate
                 {
                     Directory = dir,
                     Name = mods[dir],
                     Group = FromItems,
-                    Reason = distinct.Count == 1 ? item : $"{item} – one of {distinct.Count} mods",
+                    Reason = distinct.Count == 1 ? item : $"{item} – {distinct.Count} mods change this, pick one",
                     Preselect = preselect,
                     Settings = linked.TryGetValue(dir, out var ls) ? ls : null,
                 });

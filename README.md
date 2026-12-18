@@ -71,6 +71,8 @@ Outfits only change clothes by default, so your race, face and body stay the way
 Every entry has a **Mods** part (under the design). Mods you put there get switched on while you wear that entry, in whatever collection is active right now, and they win against everything else. Your collections themselves are never changed, Penumbra's temporary settings are used for that. When you put on something else (or hit **Back**), they get switched off again.
 
 - Outfits: when you pick a design (or the first time you wear it), Glamfastic finds the mods for the outfit's gear, accessories (rings, necklace, earrings, bracelets) and glasses on its own, with the options you have set right now. Body, hair and face mods are left alone
+- If two mods change the same piece (e.g. one for Rue and one for Lava), only one gets ticked. In the outfit's mod list the upper one wins, use the arrows to change the order
+- The puzzle button in the toolbar switches the outfit's mods off again. That also happens on its own when you put on something else from Glamfastic or press **Back**
 - **Find mods** shows what was found, the ones that are on right now are ticked. In the Collections tab it lists every mod that's on in that entry's collection. The cog next to each mod lets you set its options right there
 - **Add a mod …** lets you pick any mod by hand
 - The cog next to a mod lets you pick its options. If you never picked any, Glamfastic uses the options you have set for that mod in Penumbra (in a collection where the mod is on)
