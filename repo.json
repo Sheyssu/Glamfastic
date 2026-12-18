@@ -21,14 +21,14 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1797619620,
+    "LastUpdate": 1797621161,
     "DownloadLinkInstall": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
     "DownloadLinkUpdate": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
-    "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
+    "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/download/v1.0.34.0/latest.zip",
     "IconUrl": "https://raw.githubusercontent.com/Sheyssu/Glamfastic/main/Glamfastic/images/icon.png",
     "Changelog": "",
-    "TestingAssemblyVersion": "1.0.33.0",
-    "TestingChangelog": "",
+    "TestingAssemblyVersion": "1.0.34.0",
+    "TestingChangelog": "New plugin description, license, testing versions and pictures in the installer.",
     "ImageUrls": []
   }
 ]
