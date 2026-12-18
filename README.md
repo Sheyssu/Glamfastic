@@ -31,6 +31,10 @@ You'll need [Penumbra](https://github.com/xivdev/Penumbra) and [Glamourer](https
 
 Updates come through Dalamud like any other plugin.
 
+### Testing versions
+
+Want new features before everyone else? In `/xlsettings` → **Experimental**, turn on **Get plugin testing builds**. Then in `/xlplugins` right-click Glamfastic (or open its menu) and turn on **Receive plugin testing versions**. Testing versions can still have bugs, you can switch back the same way at any time.
+
 ## How it works
 
 - `/gf` (or `/glamfastic`) opens the window
@@ -98,9 +102,13 @@ Title and Moodles are in the collapsed **Extras** part of an entry and only show
 
 ## Building it yourself
 
-You don't really need to, every push to `main` makes GitHub build the plugin and update `repo.json` on its own.
+You don't really need to, every release is built by GitHub and `repo.json` is updated on its own.
 
 If you want to anyway: install the .NET 10 SDK and run `dotnet build -c Release`. Dalamud has to be installed through XIVLauncher, or `DALAMUD_HOME` has to point to a Dalamud folder.
+
+## License
+
+Glamfastic is licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
 ## Support
 

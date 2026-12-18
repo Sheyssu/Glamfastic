@@ -4,13 +4,14 @@
     "Name": "Glamfastic",
     "InternalName": "Glamfastic",
     "AssemblyVersion": "1.0.33.0",
-    "Punchline": "Switch Penumbra collections and Glamourer designs in one click, with a photo of every outfit.",
-    "Description": "Save your outfits as entries: each one links a Penumbra collection with a Glamourer design and a preview picture. One click switches both on whatever character you're logged in with. The built-in camera takes a picture of your character without the game UI and saves it right in the plugin as a preview.\n\nNeeds Penumbra and Glamourer.",
+    "Punchline": "Save your looks with a photo and switch Penumbra, Glamourer and Customize+ in one click.",
+    "Description": "Save your looks as entries and put them on with one click, on whatever character you're logged in with.\n\nCollections tab: each entry links a Penumbra collection, a Glamourer design and optionally a Customize+ profile, an Honorific title and Moodles.\nOutfits tab: just Glamourer designs, for when you only want to change clothes.\n\n- Built-in photo box: hides the game UI and saves a preview picture of your character, or upload your own\n- Turn on single Penumbra mods per entry without touching your collections\n- Tags, favorites, Back button, random outfits and /gf <name> for macros\n- Rules: put on an entry when you enter a zone, switch gearset or log in\n- Export and import everything to move to another PC\n\nNeeds Penumbra and Glamourer. Customize+, Honorific and Moodles are optional.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Sheyssu/Glamfastic",
     "Tags": [
       "Penumbra",
       "Glamourer",
+      "Customize+",
       "Outfit",
       "Glamour",
       "Screenshot"
@@ -24,6 +25,10 @@
     "DownloadLinkInstall": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
     "DownloadLinkUpdate": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
     "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
-    "IconUrl": "https://raw.githubusercontent.com/Sheyssu/Glamfastic/main/Glamfastic/images/icon.png"
+    "IconUrl": "https://raw.githubusercontent.com/Sheyssu/Glamfastic/main/Glamfastic/images/icon.png",
+    "Changelog": "",
+    "TestingAssemblyVersion": "1.0.33.0",
+    "TestingChangelog": "",
+    "ImageUrls": []
   }
 ]

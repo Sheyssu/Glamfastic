@@ -1,14 +1,22 @@
-name: Build and release plugin
+name: Release plugin
 
-# Every push to main builds the plugin, publishes it as a GitHub release
-# and updates repo.json, so Dalamud picks up the update on its own.
+# Runs only when started by hand: Actions → Release plugin → Run workflow.
+# "testing" goes only to people who turned on testing versions,
+# "stable" goes to everyone. Both update repo.json, so Dalamud picks the update up on its own.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "repo.json"
-      - "**.md"
   workflow_dispatch:
+    inputs:
+      channel:
+        description: "Who gets this version"
+        type: choice
+        options:
+          - testing
+          - stable
+        default: testing
+      changelog:
+        description: "What's new (shown in the plugin installer)"
+        type: string
+        required: true
 
 permissions:
   contents: write
@@ -18,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -43,15 +51,39 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: v${{ env.VERSION }}
-          name: Glamfastic ${{ env.VERSION }}
+          name: Glamfastic ${{ env.VERSION }}${{ inputs.channel == 'testing' && ' (testing)' || '' }}
+          body: ${{ inputs.changelog }}
           files: Glamfastic/bin/Release/Glamfastic/latest.zip
-          make_latest: "true"
+          prerelease: ${{ inputs.channel == 'testing' }}
+          make_latest: ${{ inputs.channel == 'stable' && 'true' || 'false' }}
 
       - name: Update repo.json
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          CHANGELOG: ${{ inputs.changelog }}
+          REPO_URL: https://github.com/${{ github.repository }}
         run: |
-          jq --arg v "$VERSION" --argjson t "$(date +%s)" \
-            '.[0].AssemblyVersion = $v | .[0].LastUpdate = $t' repo.json > repo.tmp
+          # Installer pictures: every Glamfastic/images/image1.png ... image5.png that exists.
+          images=$(for i in 1 2 3 4 5; do
+            f="Glamfastic/images/image$i.png"
+            [ -f "$f" ] && echo "https://raw.githubusercontent.com/${{ github.repository }}/main/$f"
+          done | jq -R . | jq -s .)
+
+          if [ "$CHANNEL" = "stable" ]; then
+            filter='.[0].AssemblyVersion = $v | .[0].Changelog = $c
+              | .[0].TestingAssemblyVersion = $v | .[0].TestingChangelog = $c
+              | .[0].DownloadLinkTesting = $stable'
+          else
+            filter='.[0].TestingAssemblyVersion = $v | .[0].TestingChangelog = $c
+              | .[0].DownloadLinkTesting = ($url + "/releases/download/v" + $v + "/latest.zip")'
+          fi
+
+          jq --arg v "$VERSION" --arg c "$CHANGELOG" --arg url "$REPO_URL" \
+             --arg stable "$REPO_URL/releases/latest/download/latest.zip" \
+             --argjson t "$(date +%s)" --argjson img "$images" \
+             "$filter | .[0].LastUpdate = \$t | .[0].ImageUrls = \$img" repo.json > repo.tmp
           mv repo.tmp repo.json
+
           git config user.name "Sheyssu"
           git config user.email "369356288+Sheyssu@users.noreply.github.com"
           git add repo.json
