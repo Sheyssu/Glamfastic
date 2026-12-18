@@ -62,6 +62,9 @@ public sealed class Outfit
 
     /// <summary>Zoom and position per picture (file name), so the card shows the part you picked.</summary>
     public Dictionary<string, PhotoView> PhotoViews { get; set; } = new();
+
+    /// <summary>Collections tab: the designs you picked for this collection (id → name), to switch between them quickly.</summary>
+    public Dictionary<Guid, string> CollectionDesigns { get; set; } = new();
 }
 
 /// <summary>Which part of a picture is shown: zoom (1 = whole picture) and the center (0..1).</summary>

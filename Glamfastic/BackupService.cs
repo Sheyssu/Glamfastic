@@ -51,7 +51,7 @@ public sealed class BackupService
 
             var designNames = plugin.Glamourer.Available ? plugin.Glamourer.GetDesigns() : new Dictionary<Guid, string>();
             var missingDesigns = 0;
-            foreach (var id in AllEntries(cfg).Select(o => o.DesignId).OfType<Guid>().Distinct())
+            foreach (var id in AllEntries(cfg).SelectMany(o => o.CollectionDesigns.Keys.Select(k => (Guid?)k).Append(o.DesignId)).OfType<Guid>().Distinct())
             {
                 var data = plugin.Glamourer.Available ? plugin.Glamourer.GetDesignBase64(id) : null;
                 if (data == null)
@@ -63,7 +63,7 @@ public sealed class BackupService
                 package.Designs.Add(new DesignData
                 {
                     Id = id,
-                    Name = designNames.TryGetValue(id, out var n) ? n : AllEntries(cfg).First(o => o.DesignId == id).DesignName,
+                    Name = designNames.TryGetValue(id, out var n) ? n : AllEntries(cfg).Select(o => o.DesignId == id ? o.DesignName : o.CollectionDesigns.GetValueOrDefault(id)).FirstOrDefault(x => !string.IsNullOrEmpty(x)) ?? "Design",
                     Data = data,
                 });
             }
@@ -146,6 +146,7 @@ public sealed class BackupService
             o.Tags ??= new();
             o.ExtraImages ??= new();
             o.PhotoViews ??= new();
+            o.CollectionDesigns ??= new();
             o.ImageFile = string.IsNullOrEmpty(o.ImageFile) ? null : Path.GetFileName(o.ImageFile);
             o.ExtraImages = o.ExtraImages.Where(f => !string.IsNullOrEmpty(f)).Select(Path.GetFileName).OfType<string>().ToList();
         }
@@ -211,6 +212,10 @@ public sealed class BackupService
         {
             if (o.DesignId is { } id && map.TryGetValue(id, out var newDesign))
                 o.DesignId = newDesign;
+            var relinked = new Dictionary<Guid, string>();
+            foreach (var (key, name) in o.CollectionDesigns ?? new())
+                relinked[map.TryGetValue(key, out var mapped) ? mapped : key] = name;
+            o.CollectionDesigns = relinked;
         }
 
         return added;

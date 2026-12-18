@@ -1924,15 +1924,18 @@ public sealed class MainWindow : Window
         }
 
         FieldLabel(FontAwesomeIcon.Tshirt, "Design", labelWidth);
-        DrawPicker("design", outfit.DesignId, outfit.DesignName, -1,
-            plugin.Glamourer.Available, "Glamourer",
-            () => designs = plugin.Glamourer.GetDesigns(), () => designs,
-            (id, n) =>
-            {
-                outfit.DesignId = id;
-                outfit.ModsDetected = false;
-                outfit.DesignName = n;
-            });
+        if (!outfitsTab)
+            DrawCollectionDesignPicker(outfit);
+        else
+            DrawPicker("design", outfit.DesignId, outfit.DesignName, -1,
+                plugin.Glamourer.Available, "Glamourer",
+                () => designs = plugin.Glamourer.GetDesigns(), () => designs,
+                (id, n) =>
+                {
+                    outfit.DesignId = id;
+                    outfit.ModsDetected = false;
+                    outfit.DesignName = n;
+                });
 
         if (outfitsTab)
             DrawParentPicker(outfit, labelWidth);
@@ -2681,6 +2684,125 @@ public sealed class MainWindow : Window
         ImGui.EndCombo();
     }
 
+    /// <summary>
+    /// Collections tab: the design list only shows the designs you added to this collection.
+    /// Picking one puts it on right away. Search to add more from Glamourer.
+    /// </summary>
+    private void DrawCollectionDesignPicker(Outfit entry)
+    {
+        var cfg = Plugin.Config;
+        if (entry.DesignId is { } currentId && !entry.CollectionDesigns.ContainsKey(currentId))
+        {
+            entry.CollectionDesigns[currentId] = entry.DesignName;
+            cfg.Save();
+        }
+
+        var preview = entry.DesignId == null ? "(none)" : entry.DesignName.Length > 0 ? entry.DesignName : entry.DesignId.Value.ToString();
+        ImGui.SetNextItemWidth(-1);
+        var open = ImGui.BeginCombo("##design", preview, ImGuiComboFlags.HeightLarge);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Designs you added to this collection. Pick one to put it on right away.\nSearch to add more designs from Glamourer.");
+        if (!open)
+            return;
+
+        if (ImGui.IsWindowAppearing())
+        {
+            comboFilter = string.Empty;
+            if (plugin.Glamourer.Available)
+                designs = plugin.Glamourer.GetDesigns();
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##filter", "Search or add a design …", ref comboFilter, 100);
+        if (!plugin.Glamourer.Available)
+            ImGui.TextColored(Theme.Bad, "Glamourer is not loaded.");
+
+        // Keep names up to date when a design was renamed in Glamourer.
+        foreach (var key in entry.CollectionDesigns.Keys.ToList())
+        {
+            if (designs.TryGetValue(key, out var fresh) && fresh != entry.CollectionDesigns[key])
+                entry.CollectionDesigns[key] = fresh;
+        }
+
+        ImGui.TextColored(Theme.Muted, "This collection's designs");
+        if (entry.CollectionDesigns.Count == 0)
+            ImGui.TextColored(Theme.Muted, "  None yet. Search below to add some.");
+
+        Guid? remove = null;
+        var removeWidth = ImGui.GetFrameHeight();
+        foreach (var (key, name) in entry.CollectionDesigns.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+        {
+            if (comboFilter.Length > 0 && !name.Contains(comboFilter, StringComparison.OrdinalIgnoreCase))
+                continue;
+            ImGui.PushID(key.ToString());
+            var label = designs.Count > 0 && !designs.ContainsKey(key) ? $"{name} (not found in Glamourer)" : name;
+            if (ImGui.Selectable(label, entry.DesignId == key, ImGuiSelectableFlags.None, new Vector2(ImGui.GetContentRegionAvail().X - removeWidth - ImGui.GetStyle().ItemSpacing.X, 0)))
+            {
+                entry.DesignId = key;
+                entry.DesignName = name;
+                entry.ModsDetected = false;
+                cfg.Save();
+                var result = plugin.Outfits.ApplyDesignOnly(entry);
+                SetStatus(result.Success ? $"Put on \"{name}\"." : result.Message, !result.Success);
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Put this design on now (and keep it for this collection)");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("x"))
+                remove = key;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Take it out of this list (stays in Glamourer)");
+            ImGui.PopID();
+        }
+
+        if (remove is { } r)
+        {
+            entry.CollectionDesigns.Remove(r);
+            if (entry.DesignId == r)
+            {
+                entry.DesignId = null;
+                entry.DesignName = string.Empty;
+            }
+
+            cfg.Save();
+        }
+
+        ImGui.Separator();
+        if (comboFilter.Length == 0)
+        {
+            ImGui.TextColored(Theme.Muted, "Type above to add designs from Glamourer.");
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Muted, "Add from Glamourer");
+            var shown = 0;
+            foreach (var (key, name) in designs.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                if (entry.CollectionDesigns.ContainsKey(key) || !name.Contains(comboFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                shown++;
+                if (ImGui.Selectable($"+ {name}##add{key}", false, ImGuiSelectableFlags.DontClosePopups))
+                {
+                    entry.CollectionDesigns[key] = name;
+                    if (entry.DesignId == null)
+                    {
+                        entry.DesignId = key;
+                        entry.DesignName = name;
+                    }
+
+                    cfg.Save();
+                }
+            }
+
+            if (shown == 0)
+                ImGui.TextColored(Theme.Muted, "  Nothing found.");
+        }
+
+        ImGui.EndCombo();
+    }
+
     /// <summary>Mouse wheel zooms the big picture, dragging moves it. Saved per picture.</summary>
     private void ZoomPreview(Outfit outfit, string file, Vector2 imageSize, Vector2 area, bool hovered)
     {
@@ -2759,6 +2881,7 @@ public sealed class MainWindow : Window
             HeelsLabel = outfit.HeelsLabel,
             MoodleId = outfit.MoodleId,
             MoodleName = outfit.MoodleName,
+            CollectionDesigns = new Dictionary<Guid, string>(outfit.CollectionDesigns),
         };
         CurrentList.Insert(CurrentList.IndexOf(outfit) + 1, copy);
         cfg.Save();
