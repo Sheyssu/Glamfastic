@@ -426,6 +426,22 @@ public sealed class OutfitService
         }
     }
 
+    /// <summary>Only switches to the Penumbra collection of an entry, nothing else.</summary>
+    public ApplyResult ActivateCollection(Outfit entry)
+    {
+        if (Plugin.ObjectTable.LocalPlayer == null)
+            return new ApplyResult(false, "You're not logged in with a character.");
+        if (entry.CollectionId is not { } collectionId)
+            return new ApplyResult(false, $"\"{entry.Name}\" doesn't have a Penumbra collection set.");
+        if (!plugin.Penumbra.Available)
+            return new ApplyResult(false, "Penumbra is not loaded.");
+        if (plugin.Penumbra.SetCollection(collectionId, Plugin.Config.CollectionTarget, Plugin.Config.SelectInPenumbraWindow) is { } error)
+            return new ApplyResult(false, error);
+        if (Plugin.Config.RedrawAfterCollectionChange && !Plugin.ClientState.IsGPosing)
+            plugin.Penumbra.RedrawPlayer();
+        return new ApplyResult(true, $"Switched to collection \"{entry.CollectionName}\".");
+    }
+
     /// <summary>"Outfits" tab: only puts the Glamourer design on, nothing else gets touched.</summary>
     public ApplyResult ApplyDesignOnly(Outfit outfit)
     {

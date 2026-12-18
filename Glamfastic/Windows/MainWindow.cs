@@ -2132,8 +2132,12 @@ public sealed class MainWindow : Window
         var cfg = Plugin.Config;
         var parent = cfg.Outfits.FirstOrDefault(o => o.Id == outfit.ParentId);
         FieldLabel(FontAwesomeIcon.FolderOpen, "Collection", labelWidth);
-        ImGui.SetNextItemWidth(-1);
-        if (ImGui.BeginCombo("##parent", parent?.Name ?? "(none)", ImGuiComboFlags.HeightLarge))
+        var activateWidth = IconButtonWidth(FontAwesomeIcon.Play) + ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SetNextItemWidth(-activateWidth);
+        var comboOpen = ImGui.BeginCombo("##parent", parent?.Name ?? "(none)", ImGuiComboFlags.HeightLarge);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Which entry from the Collections tab this outfit belongs to.\nIt then shows up under that entry.");
+        if (comboOpen)
         {
             if (ImGui.IsWindowAppearing())
             {
@@ -2163,8 +2167,21 @@ public sealed class MainWindow : Window
             ImGui.EndCombo();
         }
 
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Which entry from the Collections tab this outfit belongs to.\nIt then shows up under that entry.");
+        ImGui.SameLine();
+        var canActivate = parent?.CollectionId != null;
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(!canActivate))
+        {
+            if (ImGuiComponents.IconButton("##activatecollection", FontAwesomeIcon.Play) && parent != null)
+            {
+                var result = plugin.Outfits.ActivateCollection(parent);
+                SetStatus(result.Message, !result.Success);
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(parent == null ? "Pick a collection first"
+                : canActivate ? $"Switch to the Penumbra collection of \"{parent.Name}\" ({parent.CollectionName})"
+                : $"\"{parent.Name}\" has no Penumbra collection set");
     }
 
     /// <summary>Collections tab: the outfits that belong to this entry, like a little sub-folder.</summary>
