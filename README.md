@@ -40,6 +40,7 @@ Updates come through Dalamud like any other plugin.
 - The little crosshair next to the collection just grabs whatever is active on you right now
 - Double-click the picture or hit **Apply outfit**, done
 - `/gf name` puts the outfit on right away, e.g. `/gf Summer Dress` or `/gf Outfit 1`. Works in macros too. An exact name always wins, otherwise the first entry whose name contains what you typed is used
+- Same in the Collections tab: the file button there adds your Penumbra collections, as many as you like at once
 - Lots of Glamourer designs? In the Outfits tab hit **Import from Glamourer** (the file button) and add all of them at once. The Glamourer folder can become a tag
 - `/gf random` picks a random entry from Collections, `/gf random Casual` one with that tag, `/gf random outfit` one from the Outfits tab. Or right-click a card → **Put on a random one**
 - Right-click a card to quickly change its name, collection and outfit, or to apply, take a photo, upload a picture, duplicate or delete it
@@ -70,7 +71,7 @@ Outfits only change clothes by default, so your race, face and body stay the way
 
 Every entry has a **Mods** part (under the design). Mods you put there get switched on while you wear that entry, in whatever collection is active right now, and they win against everything else. Your collections themselves are never changed, Penumbra's temporary settings are used for that. When you put on something else (or hit **Back**), they get switched off again.
 
-- Outfits: when you pick a design (or the first time you wear it), Glamfastic finds the mods for the outfit's gear, accessories (rings, necklace, earrings, bracelets) and glasses on its own, with the options you have set right now. Body, hair and face mods are left alone
+- Mods are only added when you do it yourself, with **Find mods** or **Add a mod …**
 - If two mods change the same piece (e.g. one for Rue and one for Lava), only one gets ticked. In the outfit's mod list the upper one wins, use the arrows to change the order
 - The puzzle button in the toolbar switches the outfit's mods off again. That also happens on its own when you put on something else from Glamfastic or press **Back**
 - **Find mods** shows what was found, the ones that are on right now are ticked. In the Collections tab it lists every mod that's on in that entry's collection. The cog next to each mod lets you set its options right there

@@ -364,14 +364,6 @@ public sealed class OutfitService
 
         }
 
-        // Outfits tab: also remember the mods that make up these clothes, so they work in any collection.
-        if (designOnly && plugin.Penumbra.Available)
-        {
-            outfit.Mods = plugin.ModDetector.DetectForCurrentLook();
-            outfit.ModsDetected = true;
-            if (outfit.Mods.Count > 0)
-                got.Add(outfit.Mods.Count == 1 ? "1 mod" : $"{outfit.Mods.Count} mods");
-        }
 
         if (got.Count == 0)
             return (null, "Couldn't read anything from your character. Are Glamourer/Penumbra loaded?");
@@ -401,7 +393,6 @@ public sealed class OutfitService
     /// </summary>
     public ApplyResult ApplyWithCollection(Outfit collectionEntry, Outfit outfit)
     {
-        AutoDetectMods(outfit);
         var combined = collectionEntry.ShallowCopy();
         combined.Name = $"{collectionEntry.Name} · {outfit.Name}";
         combined.DesignId = outfit.DesignId;
@@ -445,7 +436,6 @@ public sealed class OutfitService
         if (!plugin.Glamourer.Available)
             return new ApplyResult(false, "Glamourer is not loaded.");
 
-        AutoDetectMods(outfit);
         var snapshot = TakeSnapshot(full: false, null);
         var modDone = new List<string>();
         var modErrors = new List<string>();

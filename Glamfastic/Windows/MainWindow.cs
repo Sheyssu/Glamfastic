@@ -652,15 +652,20 @@ public sealed class MainWindow : Window
                 ? "Save my look\nMake a new outfit from what you're wearing right now\n(saved as a new Glamourer design)"
                 : "Save my look\nMake a new entry from what you're wearing right now:\ncollection, Glamourer look (as a new design), Customize+ and title");
 
-        if (outfitsTab)
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButton("##glamimport", FontAwesomeIcon.FileImport))
         {
-            ImGui.SameLine();
-            if (ImGuiComponents.IconButton("##glamimport", FontAwesomeIcon.FileImport))
+            if (outfitsTab)
                 OpenGlamourerImport();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Import from Glamourer\nAdd many (or all) of your Glamourer designs at once");
-            DrawGlamourerImportPopup();
+            else
+                OpenCollectionImport();
         }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(outfitsTab
+                ? "Import from Glamourer\nAdd many (or all) of your Glamourer designs at once"
+                : "Import from Penumbra\nAdd many (or all) of your Penumbra collections at once");
+        DrawGlamourerImportPopup();
 
         if (plugin.Outfits.ModsActive)
         {
@@ -793,9 +798,31 @@ public sealed class MainWindow : Window
     private string importFilter = string.Empty;
     private bool importFolderAsTag = true;
     private bool openImportPopup;
+    private bool importCollections;
+
+    private void OpenCollectionImport()
+    {
+        importCollections = true;
+        importDesigns = plugin.Penumbra.Available
+            ? plugin.Penumbra.GetCollections().Select(kv => (kv.Key, kv.Value, kv.Value))
+                .OrderBy(c => c.Item2, StringComparer.OrdinalIgnoreCase).ToList()
+            : new();
+        var existing = ImportExisting();
+        importSelection.Clear();
+        foreach (var d in importDesigns.Where(d => !existing.Contains(d.Id)))
+            importSelection.Add(d.Id);
+        importFilter = string.Empty;
+        openImportPopup = true;
+    }
+
+    /// <summary>Designs (Outfits tab) or collections (Collections tab) you already have an entry for.</summary>
+    private HashSet<Guid> ImportExisting() => importCollections
+        ? Plugin.Config.Outfits.Select(o => o.CollectionId).OfType<Guid>().ToHashSet()
+        : Plugin.Config.GlamourOutfits.Select(o => o.DesignId).OfType<Guid>().ToHashSet();
 
     private void OpenGlamourerImport()
     {
+        importCollections = false;
         importDesigns = plugin.Glamourer.Available
             ? plugin.Glamourer.GetDesignsWithPaths().OrderBy(d => d.Path, StringComparer.OrdinalIgnoreCase).ToList()
             : new();
@@ -812,25 +839,29 @@ public sealed class MainWindow : Window
         if (openImportPopup)
         {
             openImportPopup = false;
-            ImGui.OpenPopup("Import from Glamourer##glamimportpopup");
+            ImGui.OpenPopup("Import##glamimportpopup");
         }
 
         ImGui.SetNextWindowSize(new Vector2(Theme.Scale(460), Theme.Scale(480)), ImGuiCond.Appearing);
-        if (!ImGui.BeginPopupModal("Import from Glamourer##glamimportpopup"))
+        if (!ImGui.BeginPopupModal("Import##glamimportpopup"))
             return;
 
-        if (!plugin.Glamourer.Available)
+        var source = importCollections ? "Penumbra" : "Glamourer";
+        ImGui.TextColored(Theme.Accent, $"Import from {source}");
+        if (!(importCollections ? plugin.Penumbra.Available : plugin.Glamourer.Available))
         {
-            ImGui.TextColored(Theme.Bad, "Glamourer isn't installed or not loaded.");
+            ImGui.TextColored(Theme.Bad, $"{source} isn't installed or not loaded.");
         }
         else if (importDesigns.Count == 0)
         {
-            ImGui.TextColored(Theme.Muted, "You don't have any Glamourer designs yet.");
+            ImGui.TextColored(Theme.Muted, importCollections ? "You don't have any Penumbra collections." : "You don't have any Glamourer designs yet.");
         }
         else
         {
-            var existing = Plugin.Config.GlamourOutfits.Select(o => o.DesignId).OfType<Guid>().ToHashSet();
-            ImGui.TextWrapped("Pick the designs you want as outfits. New ones are already ticked.");
+            var existing = ImportExisting();
+            ImGui.TextWrapped(importCollections
+                ? "Pick the collections you want as entries. New ones are already ticked."
+                : "Pick the designs you want as outfits. New ones are already ticked.");
             ImGui.SetNextItemWidth(-1);
             ImGui.InputTextWithHint("##importfilter", "Search …", ref importFilter, 100);
             var visible = importDesigns.Where(d => !existing.Contains(d.Id)
@@ -843,8 +874,11 @@ public sealed class MainWindow : Window
             if (ImGui.SmallButton("Untick all"))
                 foreach (var d in visible)
                     importSelection.Remove(d.Id);
-            ImGui.SameLine();
-            ImGui.Checkbox("Glamourer folder becomes a tag", ref importFolderAsTag);
+            if (!importCollections)
+            {
+                ImGui.SameLine();
+                ImGui.Checkbox("Glamourer folder becomes a tag", ref importFolderAsTag);
+            }
 
             var footer = ImGui.GetFrameHeightWithSpacing() * 1.6f;
             if (ImGui.BeginChild("##importlist", new Vector2(-1, -footer), true))
@@ -873,11 +907,12 @@ public sealed class MainWindow : Window
             ImGui.EndChild();
         }
 
-        var count = importDesigns.Count(d => importSelection.Contains(d.Id)
-                                            && !Plugin.Config.GlamourOutfits.Any(o => o.DesignId == d.Id));
+        var already = ImportExisting();
+        var count = importDesigns.Count(d => importSelection.Contains(d.Id) && !already.Contains(d.Id));
+        var noun = importCollections ? "entr" : "outfit";
         using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(count == 0))
         {
-            if (Theme.AccentButton(count == 1 ? "Add 1 outfit" : $"Add {count} outfits", new Vector2(Theme.Scale(160), ImGui.GetFrameHeight() * 1.2f)))
+            if (Theme.AccentButton(count == 1 ? $"Add 1 {noun}{(importCollections ? "y" : string.Empty)}" : $"Add {count} {noun}{(importCollections ? "ies" : "s")}", new Vector2(Theme.Scale(160), ImGui.GetFrameHeight() * 1.2f)))
             {
                 AddImportedDesigns();
                 ImGui.CloseCurrentPopup();
@@ -893,8 +928,22 @@ public sealed class MainWindow : Window
     private void AddImportedDesigns()
     {
         var cfg = Plugin.Config;
-        var existing = cfg.GlamourOutfits.Select(o => o.DesignId).OfType<Guid>().ToHashSet();
+        var existing = ImportExisting();
         var added = 0;
+        if (importCollections)
+        {
+            foreach (var c in importDesigns.Where(d => importSelection.Contains(d.Id) && !existing.Contains(d.Id)))
+            {
+                cfg.Outfits.Add(new Outfit { Name = c.Name, CollectionId = c.Id, CollectionName = c.Name });
+                added++;
+            }
+
+            cfg.Save();
+            collections = plugin.Penumbra.GetCollections();
+            SetStatus(added == 1 ? "Added 1 collection from Penumbra." : $"Added {added} collections from Penumbra.", false);
+            return;
+        }
+
         foreach (var d in importDesigns.Where(d => importSelection.Contains(d.Id) && !existing.Contains(d.Id)))
         {
             var outfit = new Outfit { Name = d.Name, DesignId = d.Id, DesignName = d.Name };
@@ -1057,11 +1106,13 @@ public sealed class MainWindow : Window
         ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
         if (Theme.AccentButton(outfitsTab ? "Create first outfit" : "Create first entry", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
             AskName(outfitsTab ? "New outfit" : "New collection", outfitsTab ? "Outfit 1" : "Collection 1", CreateOutfit);
-        if (outfitsTab)
+        ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
+        if (ImGui.Button(outfitsTab ? "Import from Glamourer" : "Import from Penumbra", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
         {
-            ImGui.SetCursorPosX((ImGui.GetContentRegionAvail().X - width) / 2f + ImGui.GetStyle().WindowPadding.X);
-            if (ImGui.Button("Import from Glamourer", new Vector2(width, ImGui.GetFrameHeight() * 1.3f)))
+            if (outfitsTab)
                 OpenGlamourerImport();
+            else
+                OpenCollectionImport();
         }
     }
 
@@ -1422,7 +1473,6 @@ public sealed class MainWindow : Window
             {
                 outfit.DesignId = id;
                 outfit.ModsDetected = false;
-                plugin.Outfits.AutoDetectMods(outfit);
                 outfit.DesignName = n;
             });
 
@@ -1850,7 +1900,6 @@ public sealed class MainWindow : Window
             {
                 outfit.DesignId = id;
                 outfit.ModsDetected = false;
-                plugin.Outfits.AutoDetectMods(outfit);
                 outfit.DesignName = n;
             });
 
