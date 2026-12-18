@@ -29,6 +29,7 @@
     "Changelog": "",
     "TestingAssemblyVersion": "1.0.35.0",
     "TestingChangelog": "Zoom into pictures: scroll on the big picture to zoom, drag to move. Cards show that part.",
-    "ImageUrls": []
+    "ImageUrls": [],
+    "TestingDalamudApiLevel": 15
   }
 ]

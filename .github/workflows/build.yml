@@ -81,7 +81,7 @@ jobs:
           jq --arg v "$VERSION" --arg c "$CHANGELOG" --arg url "$REPO_URL" \
              --arg stable "$REPO_URL/releases/latest/download/latest.zip" \
              --argjson t "$(date +%s)" --argjson img "$images" \
-             "$filter | .[0].LastUpdate = \$t | .[0].ImageUrls = \$img" repo.json > repo.tmp
+             "$filter | .[0].TestingDalamudApiLevel = .[0].DalamudApiLevel | .[0].LastUpdate = \$t | .[0].ImageUrls = \$img" repo.json > repo.tmp
           mv repo.tmp repo.json
 
           git config user.name "Sheyssu"
