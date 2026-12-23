@@ -135,7 +135,7 @@ public sealed class OutfitService
 
     public ApplyResult Apply(Outfit outfit) => Apply(outfit, false);
 
-    private ApplyResult Apply(Outfit outfit, bool clothesOnly)
+    private ApplyResult Apply(Outfit outfit, bool clothesOnly, Guid? baseDesignId = null, string baseDesignName = "")
     {
         if (Plugin.ObjectTable.LocalPlayer == null)
             return new ApplyResult(false, "You're not logged in with a character.");
@@ -184,6 +184,22 @@ public sealed class OutfitService
             }
             else
             {
+                // Collection + outfit: first the collection's own design (your character's look),
+                // then the outfit's clothes on top.
+                if (baseDesignId is { } baseId && baseId != designId)
+                {
+                    if (plugin.Glamourer.ApplyDesign(baseId, 0, false) is { } baseError)
+                    {
+                        errors.Add(baseError);
+                    }
+                    else
+                    {
+                        done.Add($"Look \"{baseDesignName}\"");
+                        if (Plugin.ClientState.IsGPosing && Plugin.ObjectTable[GPoseActorIndex] != null)
+                            plugin.Glamourer.ApplyDesign(baseId, GPoseActorIndex, false);
+                    }
+                }
+
                 var error = plugin.Glamourer.ApplyDesign(designId, 0, clothesOnly);
                 if (error != null)
                 {
@@ -395,11 +411,11 @@ public sealed class OutfitService
     {
         var combined = collectionEntry.ShallowCopy();
         combined.Name = $"{collectionEntry.Name} · {outfit.Name}";
-        combined.DesignId = outfit.DesignId;
-        combined.DesignName = outfit.DesignName;
+        combined.DesignId = outfit.DesignId ?? collectionEntry.DesignId;
+        combined.DesignName = outfit.DesignId != null ? outfit.DesignName : collectionEntry.DesignName;
         combined.Mods = collectionEntry.Mods.Concat(outfit.Mods.Where(m => collectionEntry.Mods.All(c => c.Directory != m.Directory))).ToList();
-        // The outfit only brings its clothes: race, face and body stay the ones of this collection.
-        return Apply(combined, Plugin.Config.OutfitsClothesOnly);
+        // The collection's own design brings your character's look, the outfit only brings its clothes.
+        return Apply(combined, Plugin.Config.OutfitsClothesOnly, collectionEntry.DesignId, collectionEntry.DesignName);
     }
 
     /// <summary>
