@@ -1,0 +1,92 @@
+name: Release plugin
+
+# Runs only when started by hand: Actions → Release plugin → Run workflow.
+# "testing" goes only to people who turned on testing versions,
+# "stable" goes to everyone. Both update repo.json, so Dalamud picks the update up on its own.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Who gets this version"
+        type: choice
+        options:
+          - testing
+          - stable
+        default: testing
+      changelog:
+        description: "What's new (shown in the plugin installer)"
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Download Dalamud
+        run: |
+          mkdir -p "$HOME/dalamud"
+          curl -fsSL -o /tmp/dalamud.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
+          unzip -q /tmp/dalamud.zip -d "$HOME/dalamud"
+
+      - name: Set version
+        # 2.0 started with run 41, so that run is 2.0.0.0.
+        run: echo "VERSION=2.0.$(( ${{ github.run_number }} - 41 )).0" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: DALAMUD_HOME="$HOME/dalamud" dotnet build Glamfastic/Glamfastic.csproj -c Release -p:Version="$VERSION"
+
+      - name: Create release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Glamfastic ${{ env.VERSION }}${{ inputs.channel == 'testing' && ' (testing)' || '' }}
+          body: ${{ inputs.changelog }}
+          files: Glamfastic/bin/Release/Glamfastic/latest.zip
+          prerelease: ${{ inputs.channel == 'testing' }}
+          make_latest: ${{ inputs.channel == 'stable' && 'true' || 'false' }}
+
+      - name: Update repo.json
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          CHANGELOG: ${{ inputs.changelog }}
+          REPO_URL: https://github.com/${{ github.repository }}
+        run: |
+          # Installer pictures: every Glamfastic/images/image1.png ... image5.png that exists.
+          images=$(for i in 1 2 3 4 5; do
+            f="Glamfastic/images/image$i.png"
+            [ -f "$f" ] && echo "https://raw.githubusercontent.com/${{ github.repository }}/main/$f"
+          done | jq -R . | jq -s .)
+
+          if [ "$CHANNEL" = "stable" ]; then
+            filter='.[0].AssemblyVersion = $v | .[0].Changelog = $c
+              | .[0].TestingAssemblyVersion = $v | .[0].TestingChangelog = $c
+              | .[0].DownloadLinkTesting = $stable'
+          else
+            filter='.[0].TestingAssemblyVersion = $v | .[0].TestingChangelog = $c
+              | .[0].DownloadLinkTesting = ($url + "/releases/download/v" + $v + "/latest.zip")'
+          fi
+
+          jq --arg v "$VERSION" --arg c "$CHANGELOG" --arg url "$REPO_URL" \
+             --arg stable "$REPO_URL/releases/latest/download/latest.zip" \
+             --argjson t "$(date +%s)" --argjson img "$images" \
+             "$filter | .[0].TestingDalamudApiLevel = .[0].DalamudApiLevel | .[0].LastUpdate = \$t | .[0].ImageUrls = \$img" repo.json > repo.tmp
+          mv repo.tmp repo.json
+
+          git config user.name "Sheyssu"
+          git config user.email "369356288+Sheyssu@users.noreply.github.com"
+          git add repo.json
+          git commit -m "Update v$VERSION"
+          git push
