@@ -2715,13 +2715,93 @@ public sealed class MainWindow : Window
         }
 
         var preview = entry.DesignId == null ? "(none)" : entry.DesignName.Length > 0 ? entry.DesignName : entry.DesignId.Value.ToString();
-        ImGui.SetNextItemWidth(-1);
+        if (entry.CollectionDesigns.Count > 1)
+            preview += $"   ({entry.CollectionDesigns.Count} designs)";
+        var addWidth = IconButtonWidth(FontAwesomeIcon.Plus) + ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SetNextItemWidth(-addWidth);
         var open = ImGui.BeginCombo("##design", preview, ImGuiComboFlags.HeightLarge);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Designs you added to this collection. Pick one to put it on right away.\nSearch to add more designs from Glamourer.");
-        if (!open)
+            ImGui.SetTooltip("Designs you added to this collection. Pick one to put it on right away.\nUse the + button to add more designs.");
+        if (open)
+            DrawCollectionDesignList(entry);
+
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButton("##adddesigns", FontAwesomeIcon.Plus))
+        {
+            designAddFilter = string.Empty;
+            if (plugin.Glamourer.Available)
+                designs = plugin.Glamourer.GetDesigns();
+            ImGui.OpenPopup("Add designs##gfadddesigns");
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Add designs to this collection");
+        DrawAddDesignsPopup(entry);
+    }
+
+    private string designAddFilter = string.Empty;
+
+    /// <summary>Popup with all Glamourer designs: tick the ones that belong to this collection.</summary>
+    private void DrawAddDesignsPopup(Outfit entry)
+    {
+        var cfg = Plugin.Config;
+        ImGui.SetNextWindowSize(new Vector2(Theme.Scale(340), Theme.Scale(420)), ImGuiCond.Appearing);
+        if (!ImGui.BeginPopup("Add designs##gfadddesigns"))
             return;
 
+        ImGui.TextUnformatted("Tick the designs that belong to this collection");
+        if (ImGui.IsWindowAppearing())
+            ImGui.SetKeyboardFocusHere();
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##adddesignfilter", "Search …", ref designAddFilter, 100);
+        if (!plugin.Glamourer.Available)
+            ImGui.TextColored(Theme.Bad, "Glamourer is not loaded.");
+
+        var footer = ImGui.GetFrameHeightWithSpacing();
+        if (ImGui.BeginChild("##adddesignlist", new Vector2(-1, -footer), true))
+        {
+            foreach (var (key, name) in designs.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                if (designAddFilter.Length > 0 && !name.Contains(designAddFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var on = entry.CollectionDesigns.ContainsKey(key);
+                if (ImGui.Checkbox($"{name}##chk{key}", ref on))
+                {
+                    if (on)
+                    {
+                        entry.CollectionDesigns[key] = name;
+                        if (entry.DesignId == null)
+                        {
+                            entry.DesignId = key;
+                            entry.DesignName = name;
+                        }
+                    }
+                    else
+                    {
+                        entry.CollectionDesigns.Remove(key);
+                        if (entry.DesignId == key)
+                        {
+                            entry.DesignId = null;
+                            entry.DesignName = string.Empty;
+                        }
+                    }
+
+                    cfg.Save();
+                }
+            }
+        }
+
+        ImGui.EndChild();
+        ImGui.TextColored(Theme.Muted, $"{entry.CollectionDesigns.Count} in this collection");
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize("Done").X - ImGui.GetStyle().FramePadding.X * 2);
+        if (ImGui.Button("Done"))
+            ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
+    }
+
+    private void DrawCollectionDesignList(Outfit entry)
+    {
+        var cfg = Plugin.Config;
         if (ImGui.IsWindowAppearing())
         {
             comboFilter = string.Empty;
@@ -2731,7 +2811,7 @@ public sealed class MainWindow : Window
         }
 
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint("##filter", "Search or add a design …", ref comboFilter, 100);
+        ImGui.InputTextWithHint("##filter", "Search …", ref comboFilter, 100);
         if (!plugin.Glamourer.Available)
             ImGui.TextColored(Theme.Bad, "Glamourer is not loaded.");
 
@@ -2744,7 +2824,7 @@ public sealed class MainWindow : Window
 
         ImGui.TextColored(Theme.Muted, "This collection's designs");
         if (entry.CollectionDesigns.Count == 0)
-            ImGui.TextColored(Theme.Muted, "  None yet. Search below to add some.");
+            ImGui.TextColored(Theme.Muted, "  None yet. Use the + button next to this list.");
 
         Guid? remove = null;
         var removeWidth = ImGui.GetFrameHeight();
@@ -2789,7 +2869,7 @@ public sealed class MainWindow : Window
         ImGui.Separator();
         if (comboFilter.Length == 0)
         {
-            ImGui.TextColored(Theme.Muted, "Type above to add designs from Glamourer.");
+            ImGui.TextColored(Theme.Muted, "Use the + button to add more designs.");
         }
         else
         {
