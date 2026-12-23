@@ -21,14 +21,14 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1798065135,
+    "LastUpdate": 1798069734,
     "DownloadLinkInstall": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
     "DownloadLinkUpdate": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
-    "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
+    "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/download/v2.0.1.0/latest.zip",
     "IconUrl": "https://raw.githubusercontent.com/Sheyssu/Glamfastic/main/Glamfastic/images/icon.png",
     "Changelog": "Glamfastic 2.0: same features as 1.0.40, new version number.",
-    "TestingAssemblyVersion": "2.0.0.0",
-    "TestingChangelog": "Glamfastic 2.0: same features as 1.0.40, new version number.",
+    "TestingAssemblyVersion": "2.0.1.0",
+    "TestingChangelog": "Collections: new + button next to Design to add several designs at once.",
     "ImageUrls": [],
     "TestingDalamudApiLevel": 15
   }
