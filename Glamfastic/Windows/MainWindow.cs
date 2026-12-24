@@ -2292,15 +2292,13 @@ public sealed class MainWindow : Window
         }
 
         ImGui.PushTextWrapPos();
-        ImGui.TextColored(Theme.Muted, "These Penumbra mods get switched on while you wear this, in whatever collection is active. Your collections themselves stay unchanged. Mods for head, body, hands, legs, feet and glasses are found on their own, with the options you have set right now.");
+        ImGui.TextColored(Theme.Muted, "These Penumbra mods get switched on while you wear this, in whatever collection is active. Your collections themselves stay unchanged.");
         ImGui.PopTextWrapPos();
 
         ModLink? remove = null;
         int moveFrom = -1, moveTo = -1;
         var buttonsWidth = IconButtonWidth(FontAwesomeIcon.ArrowUp) + IconButtonWidth(FontAwesomeIcon.ArrowDown)
                            + IconButtonWidth(FontAwesomeIcon.Cog) + IconButtonWidth(FontAwesomeIcon.Times) + ImGui.GetStyle().ItemSpacing.X * 3;
-        if (outfit.Mods.Count > 1)
-            ImGui.TextColored(Theme.Muted, "If two mods change the same thing (e.g. one per body), the upper one wins.");
         for (var i = 0; i < outfit.Mods.Count; i++)
         {
             var mod = outfit.Mods[i];
