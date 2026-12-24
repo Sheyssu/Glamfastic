@@ -121,11 +121,14 @@ public static class Theme
 
         draw.AddRectFilled(pos, pos + size, U32(color with { W = 0.13f }), size.Y / 2f);
         draw.AddCircleFilled(pos + new Vector2(pad.X + dot, size.Y / 2f), dot, U32(color));
-        draw.AddText(pos + new Vector2(pad.X + dot * 2 + 6, pad.Y), U32(ok ? new Vector4(0.9f, 0.9f, 0.92f, 1f) : color), text);
+        draw.AddText(Snap(pos + new Vector2(pad.X + dot * 2 + 6, pad.Y)), U32(ok ? new Vector4(0.9f, 0.9f, 0.92f, 1f) : color), text);
         ImGui.Dummy(size);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(ok ? $"{name} is connected." : $"{name} is not installed or not loaded.");
     }
+
+    /// <summary>Whole pixels, so text drawn by hand stays sharp.</summary>
+    public static Vector2 Snap(Vector2 v) => new(MathF.Round(v.X), MathF.Round(v.Y));
 
     /// <summary>Draws an image so it fills the whole area (cropping the edges if needed).</summary>
     public static void ImageCover(ImDrawListPtr draw, ImTextureID texture, Vector2 imageSize, Vector2 min, Vector2 max, float rounding, ImDrawFlags flags = ImDrawFlags.RoundCornersAll, PhotoView? view = null)

@@ -281,8 +281,6 @@ public sealed class MainWindow : Window
             });
         }
 
-        ImGui.TextColored(Theme.Muted, "Rules are checked from top to bottom. The first one that fits wins. They don't run in GPose or cutscenes.");
-        ImGui.Spacing();
 
         if (cfg.Rules.Count == 0)
         {
@@ -638,7 +636,7 @@ public sealed class MainWindow : Window
             Dalamud.Utility.Util.OpenLink(Plugin.KoFiUrl);
         ImGui.PopStyleColor(2);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Support Glamfastic on Ko-fi\n" + Plugin.KoFiUrl);
+            ImGui.SetTooltip(Plugin.KoFiUrl);
     }
 
     /// <summary>New / random / reload on the left, search takes the rest – nothing gets cut off.</summary>
@@ -1134,9 +1132,9 @@ public sealed class MainWindow : Window
         Theme.DrawIcon(draw, icon, center, Theme.U32(Theme.AccentSoft with { W = 0.6f }), big: true);
 
         var titleSize = ImGui.CalcTextSize(title);
-        draw.AddText(center + new Vector2(-titleSize.X / 2f, Theme.Scale(40)), Theme.U32(new Vector4(0.92f, 0.9f, 0.95f, 1f)), title);
+        draw.AddText(Theme.Snap(center + new Vector2(-titleSize.X / 2f, Theme.Scale(40))), Theme.U32(new Vector4(0.92f, 0.9f, 0.95f, 1f)), title);
         var textSize = ImGui.CalcTextSize(text);
-        draw.AddText(center + new Vector2(-textSize.X / 2f, Theme.Scale(40) + titleSize.Y + 4), Theme.U32(Theme.Muted), text);
+        draw.AddText(Theme.Snap(center + new Vector2(-textSize.X / 2f, Theme.Scale(40) + titleSize.Y + 4)), Theme.U32(Theme.Muted), text);
         ImGui.SetCursorScreenPos(new Vector2(start.X, center.Y + Theme.Scale(40) + titleSize.Y * 2 + 20));
     }
 
@@ -1615,7 +1613,7 @@ public sealed class MainWindow : Window
         var name = Theme.Ellipsize(outfit.Name, size.X - Theme.Scale(60));
         var nameSize = ImGui.CalcTextSize(name);
         var nameY = barMin.Y + Theme.Scale(5);
-        draw.AddText(new Vector2(min.X + (size.X - nameSize.X) / 2f, nameY), 0xFFFFFFFF, name);
+        draw.AddText(Theme.Snap(new Vector2(min.X + (size.X - nameSize.X) / 2f, nameY)), 0xFFFFFFFF, name);
 
         var starColor = outfit.Favorite ? new Vector4(1f, 0.82f, 0.3f, 1f) : Theme.Muted with { W = starHovered ? 0.9f : 0.45f };
         Theme.DrawIcon(draw, FontAwesomeIcon.Star, starCenter, Theme.U32(starColor));
@@ -1664,7 +1662,7 @@ public sealed class MainWindow : Window
             {
                 var linkedNames = outfitsTab ? new List<string>() : LinkedOutfits(outfit).Select(o => o.Name).ToList();
                 var extra = linkedNames.Count > 0 ? $"\nOutfits: {string.Join(", ", linkedNames)}" : string.Empty;
-                ImGui.SetTooltip($"{outfit.Name}{extra}\n\nDouble-click to apply · Right-click for more");
+                ImGui.SetTooltip($"{outfit.Name}{extra}\n\nDouble-click to apply · Right-click for more\nCtrl+click to select several, Shift+click to select a range");
             }
         }
 
@@ -1730,7 +1728,7 @@ public sealed class MainWindow : Window
         var pos = new Vector2((min.X + max.X - size.X) / 2f, max.Y - size.Y - Theme.Scale(8));
         draw.AddRectFilled(pos - new Vector2(Theme.Scale(6), Theme.Scale(2)), pos + size + new Vector2(Theme.Scale(6), Theme.Scale(2)),
             Theme.U32(new Vector4(0f, 0f, 0f, 0.6f)), Theme.Scale(8));
-        draw.AddText(pos, 0xFFFFFFFF, label);
+        draw.AddText(Theme.Snap(pos), 0xFFFFFFFF, label);
 
         return overLeft ? -1 : overRight ? 1 : 0;
     }
@@ -1788,7 +1786,7 @@ public sealed class MainWindow : Window
             Theme.DrawIcon(draw, FontAwesomeIcon.Camera, min + previewSize / 2f - new Vector2(0, Theme.Scale(14)), Theme.U32(Theme.Muted with { W = 0.5f }), big: true);
             const string hint = "No photo yet";
             var hs = ImGui.CalcTextSize(hint);
-            draw.AddText(min + new Vector2((previewSize.X - hs.X) / 2f, previewSize.Y / 2f + Theme.Scale(16)), Theme.U32(Theme.Muted), hint);
+            draw.AddText(Theme.Snap(min + new Vector2((previewSize.X - hs.X) / 2f, previewSize.Y / 2f + Theme.Scale(16))), Theme.U32(Theme.Muted), hint);
         }
 
         ImGui.SetCursorScreenPos(min);
@@ -3129,11 +3127,6 @@ public sealed class MainWindow : Window
         {
             ImGui.Indent();
             ImGui.TextColored(Theme.Muted, "/gf or /glamfastic opens this window.\n/gf <name> applies an outfit right away, handy for macros.\n/gf undo goes back to your previous look.\n/gf random picks a random outfit, /gf random <tag> one with that tag.");
-            ImGui.Spacing();
-            ImGui.TextWrapped("Customize+: the entry's profile gets turned on and every other profile on your character gets turned off. "
-                              + "Pick \"Turn Customize+ off\" to have an entry switch it off, or use the power button to do it right away.");
-            ImGui.TextWrapped("Extras: the title shows on your character (entries without one put your normal title back). "
-                              + "Moodles: the entry's moodles get added, the ones from your other entries get removed.");
             ImGui.Unindent();
         }
 

@@ -236,7 +236,7 @@ public sealed class Plugin : IDalamudPlugin
             serverBarEntry.Tooltip = "Glamfastic – click to open";
         }
 
-        var text = $"\u2726 {Outfits.CurrentName ?? "Glamfastic"}";
+        var text = Outfits.CurrentName ?? "Glamfastic";
         if (text != serverBarText)
         {
             serverBarText = text;
