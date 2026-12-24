@@ -2838,7 +2838,8 @@ public sealed class MainWindow : Window
                 entry.DesignName = name;
                 entry.ModsDetected = false;
                 cfg.Save();
-                var result = plugin.Outfits.ApplyDesignOnly(entry);
+                // Collections: the whole design (hair, face, body and clothes), not just the clothes.
+                var result = plugin.Outfits.ApplyDesignOnly(entry, false);
                 SetStatus(result.Success ? $"Put on \"{name}\"." : result.Message, !result.Success);
             }
 

@@ -459,7 +459,7 @@ public sealed class OutfitService
     }
 
     /// <summary>"Outfits" tab: only puts the Glamourer design on, nothing else gets touched.</summary>
-    public ApplyResult ApplyDesignOnly(Outfit outfit)
+    public ApplyResult ApplyDesignOnly(Outfit outfit, bool? clothesOnlyOverride = null)
     {
         if (Plugin.ObjectTable.LocalPlayer == null)
             return new ApplyResult(false, "You're not logged in with a character.");
@@ -473,7 +473,7 @@ public sealed class OutfitService
         var modErrors = new List<string>();
         if (ApplyMods(outfit.Mods, modDone, modErrors) && !Plugin.ClientState.IsGPosing)
             plugin.Penumbra.RedrawPlayer();
-        var clothesOnly = Plugin.Config.OutfitsClothesOnly;
+        var clothesOnly = clothesOnlyOverride ?? Plugin.Config.OutfitsClothesOnly;
         if (plugin.Glamourer.ApplyDesign(designId, 0, clothesOnly) is { } error)
             return new ApplyResult(false, error);
         undo = snapshot;
