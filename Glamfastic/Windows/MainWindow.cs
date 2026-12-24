@@ -2831,13 +2831,14 @@ public sealed class MainWindow : Window
                 entry.DesignName = name;
                 entry.ModsDetected = false;
                 cfg.Save();
-                // Collections: the whole design (hair, face, body and clothes), not just the clothes.
-                var result = plugin.Outfits.ApplyDesignOnly(entry, false);
-                SetStatus(result.Success ? $"Put on \"{name}\"." : result.Message, !result.Success);
+                // Collections: the whole entry with the picked design – Penumbra collection plus the whole
+                // design (hair, face, body and clothes). "Back" brings the previous collection and look back.
+                var result = plugin.Outfits.Apply(entry);
+                SetStatus(result.Message, !result.Success);
             }
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Put this design on now (and keep it for this collection)");
+                ImGui.SetTooltip("Put this design on now, together with this collection");
             ImGui.SameLine();
             if (ImGui.SmallButton("x"))
                 remove = key;
