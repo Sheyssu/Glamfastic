@@ -21,14 +21,14 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1798071630,
+    "LastUpdate": 1798073684,
     "DownloadLinkInstall": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
     "DownloadLinkUpdate": "https://github.com/Sheyssu/Glamfastic/releases/latest/download/latest.zip",
-    "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/download/v2.0.2.0/latest.zip",
+    "DownloadLinkTesting": "https://github.com/Sheyssu/Glamfastic/releases/download/v2.0.3.0/latest.zip",
     "IconUrl": "https://raw.githubusercontent.com/Sheyssu/Glamfastic/main/Glamfastic/images/icon.png",
     "Changelog": "Glamfastic 2.0: same features as 1.0.40, new version number.",
-    "TestingAssemblyVersion": "2.0.2.0",
-    "TestingChangelog": "Sharper names on the cards, cleaner server bar, shorter help texts, multi-select hint on the cards.",
+    "TestingAssemblyVersion": "2.0.3.0",
+    "TestingChangelog": "Collections: picking a design now puts on the whole design (hair, face, body and clothes), not just the clothes.",
     "ImageUrls": [],
     "TestingDalamudApiLevel": 15
   }
