@@ -128,6 +128,12 @@ public sealed class AutoRule
     /// <summary>true = entry from the Outfits tab, false = entry from the Collections tab.</summary>
     public bool FromOutfitsTab { get; set; }
     public Guid? EntryId { get; set; }
+
+    /// <summary>Collections only: an outfit linked to that collection to put on with it.</summary>
+    public Guid? OutfitId { get; set; }
+
+    /// <summary>Collections only: a design from that collection's design list to put on with it.</summary>
+    public Guid? DesignId { get; set; }
 }
 
 public enum CollectionTarget

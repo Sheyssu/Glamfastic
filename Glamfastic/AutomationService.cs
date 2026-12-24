@@ -191,7 +191,28 @@ public sealed class AutomationService : IDisposable
             return missing;
         }
 
-        var result = rule.FromOutfitsTab ? plugin.Outfits.ApplyDesignOnly(entry) : plugin.Outfits.Apply(entry);
+        ApplyResult result;
+        var linked = rule.FromOutfitsTab || rule.OutfitId == null ? null : cfg.GlamourOutfits.FirstOrDefault(o => o.Id == rule.OutfitId);
+        if (rule.FromOutfitsTab)
+        {
+            result = plugin.Outfits.ApplyDesignOnly(entry);
+        }
+        else if (linked != null)
+        {
+            result = plugin.Outfits.ApplyWithCollection(entry, linked);
+        }
+        else if (rule.DesignId is { } designId && entry.CollectionDesigns.TryGetValue(designId, out var designName))
+        {
+            var withDesign = entry.ShallowCopy();
+            withDesign.DesignId = designId;
+            withDesign.DesignName = designName;
+            result = plugin.Outfits.Apply(withDesign);
+        }
+        else
+        {
+            result = plugin.Outfits.Apply(entry);
+        }
+
         if (automatic && cfg.RulesChatMessage)
         {
             if (result.Success)

@@ -436,6 +436,72 @@ public sealed class MainWindow : Window
         ImGui.TextUnformatted("Put on");
         ImGui.SameLine(labelWidth + ImGui.GetFrameHeight());
         DrawRuleEntryPicker(rule);
+        DrawRuleWithPicker(rule);
+    }
+
+    /// <summary>Collections: pick a linked outfit or one of the collection's designs to go with it.</summary>
+    private void DrawRuleWithPicker(AutoRule rule)
+    {
+        var cfg = Plugin.Config;
+        if (rule.FromOutfitsTab)
+            return;
+        var entry = cfg.Outfits.FirstOrDefault(o => o.Id == rule.EntryId);
+        if (entry == null)
+            return;
+
+        var linked = LinkedOutfits(entry);
+        if (linked.Count == 0 && entry.CollectionDesigns.Count < 2)
+            return;
+
+        var outfit = rule.OutfitId is { } oid ? linked.FirstOrDefault(o => o.Id == oid) : null;
+        var designName = rule.DesignId is { } did && entry.CollectionDesigns.TryGetValue(did, out var dn) ? dn : null;
+        var preview = outfit != null ? outfit.Name : designName ?? "Its own design";
+        ImGui.SameLine();
+        ImGui.TextUnformatted("with");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(Theme.Scale(220));
+        var open = ImGui.BeginCombo("##with", preview, ImGuiComboFlags.HeightLarge);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("An outfit linked to this collection, or one of its designs, to put on together with it");
+        if (!open)
+            return;
+
+        if (ImGui.Selectable("Its own design", outfit == null && designName == null))
+        {
+            rule.OutfitId = null;
+            rule.DesignId = null;
+            cfg.Save();
+        }
+
+        if (linked.Count > 0)
+        {
+            ImGui.TextColored(Theme.Accent, "Linked outfits");
+            foreach (var o in linked)
+            {
+                if (ImGui.Selectable($"   {o.Name}##o{o.Id}", rule.OutfitId == o.Id))
+                {
+                    rule.OutfitId = o.Id;
+                    rule.DesignId = null;
+                    cfg.Save();
+                }
+            }
+        }
+
+        if (entry.CollectionDesigns.Count > 0)
+        {
+            ImGui.TextColored(Theme.Accent, "Designs of this collection");
+            foreach (var (key, name) in entry.CollectionDesigns.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                if (ImGui.Selectable($"   {name}##d{key}", rule.OutfitId == null && rule.DesignId == key))
+                {
+                    rule.OutfitId = null;
+                    rule.DesignId = key;
+                    cfg.Save();
+                }
+            }
+        }
+
+        ImGui.EndCombo();
     }
 
     /// <summary>Real width of an icon button (icons have different widths).</summary>
@@ -553,6 +619,12 @@ public sealed class MainWindow : Window
                 any = true;
                 if (ImGui.Selectable($"   {o.Name}##{o.Id}", rule.EntryId == o.Id))
                 {
+                    if (rule.EntryId != o.Id)
+                    {
+                        rule.OutfitId = null;
+                        rule.DesignId = null;
+                    }
+
                     rule.EntryId = o.Id;
                     rule.FromOutfitsTab = outfitsList;
                     cfg.Save();
