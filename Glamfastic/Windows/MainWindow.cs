@@ -450,33 +450,43 @@ public sealed class MainWindow : Window
             return;
 
         var linked = LinkedOutfits(entry);
-        if (linked.Count == 0 && entry.CollectionDesigns.Count < 2)
-            return;
-
-        var outfit = rule.OutfitId is { } oid ? linked.FirstOrDefault(o => o.Id == oid) : null;
+        var others = cfg.GlamourOutfits.Where(o => o.ParentId != entry.Id).ToList();
+        var outfit = rule.OutfitId is { } oid ? cfg.GlamourOutfits.FirstOrDefault(o => o.Id == oid) : null;
         var designName = rule.DesignId is { } did && entry.CollectionDesigns.TryGetValue(did, out var dn) ? dn : null;
-        var preview = outfit != null ? outfit.Name : designName ?? "Its own design";
+        var preview = outfit != null ? outfit.Name : designName ?? "No outfit";
         ImGui.SameLine();
-        ImGui.TextUnformatted("with");
+        ImGui.TextUnformatted("+");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(Theme.Scale(220));
         var open = ImGui.BeginCombo("##with", preview, ImGuiComboFlags.HeightLarge);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("An outfit linked to this collection, or one of its designs, to put on together with it");
+            ImGui.SetTooltip("Outfit to put on together with this collection (optional)");
         if (!open)
             return;
 
-        if (ImGui.Selectable("Its own design", outfit == null && designName == null))
+        if (ImGui.IsWindowAppearing())
+        {
+            comboFilter = string.Empty;
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##filter", "Search …", ref comboFilter, 100);
+        bool Show(string name) => comboFilter.Length == 0 || name.Contains(comboFilter, StringComparison.OrdinalIgnoreCase);
+
+        if (ImGui.Selectable("No outfit (just the collection)", outfit == null && designName == null))
         {
             rule.OutfitId = null;
             rule.DesignId = null;
             cfg.Save();
         }
 
-        if (linked.Count > 0)
+        void Outfits(string title, List<Outfit> list)
         {
-            ImGui.TextColored(Theme.Accent, "Linked outfits");
-            foreach (var o in linked)
+            if (list.Count == 0)
+                return;
+            ImGui.TextColored(Theme.Accent, title);
+            foreach (var o in list.Where(o => Show(o.Name)))
             {
                 if (ImGui.Selectable($"   {o.Name}##o{o.Id}", rule.OutfitId == o.Id))
                 {
@@ -487,10 +497,13 @@ public sealed class MainWindow : Window
             }
         }
 
-        if (entry.CollectionDesigns.Count > 0)
+        Outfits("Linked to this collection", linked);
+        Outfits(linked.Count > 0 ? "Other outfits" : "Outfits", others);
+
+        if (entry.CollectionDesigns.Count > 1)
         {
             ImGui.TextColored(Theme.Accent, "Designs of this collection");
-            foreach (var (key, name) in entry.CollectionDesigns.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+            foreach (var (key, name) in entry.CollectionDesigns.OrderBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase).Where(kv => Show(kv.Value)))
             {
                 if (ImGui.Selectable($"   {name}##d{key}", rule.OutfitId == null && rule.DesignId == key))
                 {
