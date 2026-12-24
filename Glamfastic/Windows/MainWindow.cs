@@ -1993,13 +1993,6 @@ public sealed class MainWindow : Window
             }
         }
 
-        FieldLabel(FontAwesomeIcon.StickyNote, "Notes", labelWidth);
-        var notes = outfit.Notes;
-        if (ImGui.InputTextMultiline("##notes", ref notes, 1000, new Vector2(-1, Theme.Scale(48))))
-            outfit.Notes = notes;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            cfg.Save();
-
         ImGui.Spacing();
         if (Theme.AccentButton(outfitsTab ? "Apply outfit" : "Apply", new Vector2(-1, Theme.Scale(40))))
             ApplyOutfit(outfit);
