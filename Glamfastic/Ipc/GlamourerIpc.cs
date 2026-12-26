@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Dalamud.Plugin;
+using Dalamud.Plugin.Ipc;
+using Dalamud.Plugin.Ipc.Exceptions;
 using Glamourer.Api.Enums;
 using Glamourer.Api.IpcSubscribers;
 
@@ -21,6 +23,10 @@ public sealed class GlamourerIpc
     private readonly AddDesign addDesign;
     private readonly GetDesignListExtended getDesignListExtended;
     private readonly GetDesignJObject getDesignJObject;
+    private readonly DeleteDesign deleteDesign;
+
+    // Newer Glamourer versions can overwrite a design in place (id, data, flags → error code).
+    private readonly ICallGateSubscriber<Guid, string, ulong, int> updateDesign;
 
     private DateTime lastCheck = DateTime.MinValue;
     private bool available;
@@ -37,6 +43,53 @@ public sealed class GlamourerIpc
         addDesign = new AddDesign(pi);
         getDesignListExtended = new GetDesignListExtended(pi);
         getDesignJObject = new GetDesignJObject(pi);
+        deleteDesign = new DeleteDesign(pi);
+        updateDesign = pi.GetIpcSubscriber<Guid, string, ulong, int>("Glamourer.UpdateDesign");
+    }
+
+    /// <summary>Result of <see cref="UpdateDesign"/>.</summary>
+    public enum UpdateResult
+    {
+        Done,
+        NotSupported,
+        Failed,
+    }
+
+    /// <summary>Overwrites a design with new data, keeping its id, name and folder.</summary>
+    /// <param name="clothesOnly">Only clothes, glasses and dyes get overwritten; the design's race, face, hair etc. stay.</param>
+    public (UpdateResult Result, string? Error) UpdateDesign(Guid designId, string data, bool clothesOnly)
+    {
+        // Flags from Glamourer's DesignUpdateFlag: SkipCustomize = 1 << 5, SkipParameters = 1 << 6.
+        var flags = clothesOnly ? (1ul << 5) | (1ul << 6) : 0ul;
+        try
+        {
+            var ec = updateDesign.InvokeFunc(designId, data, flags);
+            return ec == (int)GlamourerApiEc.Success
+                ? (UpdateResult.Done, null)
+                : (UpdateResult.Failed, ec == (int)GlamourerApiEc.DesignNotFound ? "The design doesn't exist in Glamourer anymore." : $"Glamourer said: {(GlamourerApiEc)ec}.");
+        }
+        catch (IpcNotReadyError)
+        {
+            return (UpdateResult.NotSupported, null);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Glamourer: could not update design.");
+            return (UpdateResult.Failed, "Couldn't overwrite the design in Glamourer.");
+        }
+    }
+
+    public bool DeleteDesign(Guid designId)
+    {
+        try
+        {
+            return deleteDesign.Invoke(designId) == GlamourerApiEc.Success;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Glamourer: could not delete design.");
+            return false;
+        }
     }
 
     public bool Available

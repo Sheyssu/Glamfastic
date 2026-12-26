@@ -2087,6 +2087,36 @@ public sealed class MainWindow : Window
     /// <summary>Duplicate and Delete, at the top of the details next to the photo buttons.</summary>
     private void DrawEntryButtons(Outfit outfit)
     {
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(outfit.DesignId == null))
+        {
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Save, "Overwrite"))
+                ImGui.OpenPopup("##overwrite");
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(outfit.DesignId == null
+                ? "Pick a design first"
+                : $"Save what you're wearing right now into \"{outfit.DesignName}\".\nNo new outfit gets made: name, photo, links and rules stay.");
+        if (ImGui.BeginPopup("##overwrite"))
+        {
+            ImGui.TextUnformatted($"Overwrite \"{outfit.DesignName}\" with your current look?");
+            ImGui.TextColored(Theme.Muted, outfitsTab && Plugin.Config.OutfitsClothesOnly
+                ? "Only the clothes get replaced, the design's look stays."
+                : "The whole design gets replaced.");
+            if (Theme.AccentButton("Overwrite", new Vector2(Theme.Scale(110), ImGui.GetFrameHeight())))
+            {
+                var result = plugin.Outfits.OverwriteDesign(outfit, outfitsTab && Plugin.Config.OutfitsClothesOnly);
+                SetStatus(result.Message, !result.Success);
+                ImGui.CloseCurrentPopup();
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Cancel"))
+                ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+        }
+
+        ImGui.SameLine();
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Copy, "Duplicate"))
             Duplicate(outfit);
         ImGui.SameLine();

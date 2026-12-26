@@ -442,6 +442,52 @@ public sealed class OutfitService
         }
     }
 
+    /// <summary>
+    /// Overwrites the entry's Glamourer design with what you're wearing right now.
+    /// The entry keeps its name, photo, links and rules.
+    /// </summary>
+    public ApplyResult OverwriteDesign(Outfit outfit, bool clothesOnly)
+    {
+        if (Plugin.ObjectTable.LocalPlayer == null)
+            return new ApplyResult(false, "You're not logged in with a character.");
+        if (!plugin.Glamourer.Available)
+            return new ApplyResult(false, "Glamourer is not loaded.");
+        if (outfit.DesignId is not { } oldId)
+            return new ApplyResult(false, $"\"{outfit.Name}\" doesn't have a design to overwrite.");
+        if (plugin.Glamourer.GetStateBase64(0) is not { } state)
+            return new ApplyResult(false, "Couldn't read your current look from Glamourer.");
+
+        var (result, error) = plugin.Glamourer.UpdateDesign(oldId, state, clothesOnly);
+        if (result == Ipc.GlamourerIpc.UpdateResult.Done)
+            return new ApplyResult(true, $"Saved your current look into \"{outfit.DesignName}\".");
+        if (result == Ipc.GlamourerIpc.UpdateResult.Failed)
+            return new ApplyResult(false, error ?? "Couldn't overwrite the design.");
+
+        // Older Glamourer: save the look as a design with the same name and swap it in everywhere.
+        var name = outfit.DesignName.Length > 0 ? outfit.DesignName : outfit.Name;
+        if (plugin.Glamourer.AddDesign(state, name) is not { } newId)
+            return new ApplyResult(false, "Glamourer couldn't save your current look.");
+
+        var cfg = Plugin.Config;
+        foreach (var entry in cfg.Outfits.Concat(cfg.GlamourOutfits))
+        {
+            if (entry.DesignId == oldId)
+            {
+                entry.DesignId = newId;
+                entry.ModsDetected = false;
+            }
+
+            if (entry.CollectionDesigns.Remove(oldId, out var designName))
+                entry.CollectionDesigns[newId] = designName;
+        }
+
+        foreach (var rule in cfg.Rules.Where(r => r.DesignId == oldId))
+            rule.DesignId = newId;
+        cfg.Save();
+        plugin.Glamourer.DeleteDesign(oldId);
+        return new ApplyResult(true, $"Saved your current look into \"{name}\".");
+    }
+
     /// <summary>Only switches to the Penumbra collection of an entry, nothing else.</summary>
     public ApplyResult ActivateCollection(Outfit entry)
     {
