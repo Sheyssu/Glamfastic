@@ -140,6 +140,18 @@ public sealed class MainWindow : Window
                 o.DesignName = dn;
                 changed = true;
             }
+            else if (o.DesignId is { } gone && designs.Count > 0 && !designs.ContainsKey(gone) && o.DesignName.Length > 0)
+            {
+                // The design got a new id (e.g. saved again in Glamourer): find it again by its name.
+                var sameName = designs.Where(kv => kv.Value == o.DesignName).Select(kv => kv.Key).ToList();
+                if (sameName.Count == 1)
+                {
+                    o.DesignId = sameName[0];
+                    if (o.CollectionDesigns.Remove(gone, out var keep))
+                        o.CollectionDesigns[sameName[0]] = keep;
+                    changed = true;
+                }
+            }
 
             if (o.ProfileId is { } p && profiles.TryGetValue(p, out var pn) && pn != o.ProfileName)
             {
@@ -2106,6 +2118,7 @@ public sealed class MainWindow : Window
             if (Theme.AccentButton("Overwrite", new Vector2(Theme.Scale(110), ImGui.GetFrameHeight())))
             {
                 var result = plugin.Outfits.OverwriteDesign(outfit, outfitsTab && Plugin.Config.OutfitsClothesOnly);
+                RefreshLists();
                 SetStatus(result.Message, !result.Success);
                 ImGui.CloseCurrentPopup();
             }
